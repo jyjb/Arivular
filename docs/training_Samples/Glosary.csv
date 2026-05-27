@@ -1,0 +1,235 @@
+word,lang,subject,flags,synonyms,definition
+hello,en,general,intent_greeting,hi hey greetings,salutation or greeting
+hi,en,general,intent_greeting,hello hey,greeting
+hey,en,general,intent_greeting,hi hello,greeting
+greetings,en,general,intent_greeting,hello hi,formal greeting
+welcome,en,general,intent_greeting,,greeting or reception
+bye,en,general,intent_greeting,goodbye cya,farewell
+goodbye,en,general,intent_greeting,bye farewell,farewell expression
+thanks,en,general,intent_confirm,thankyou gratitude,expression of gratitude
+thankyou,en,general,intent_confirm,thanks gratitude,expression of gratitude
+yes,en,general,intent_confirm,yeah yep,affirmation
+yeah,en,general,intent_confirm,yes yep,affirmation
+yep,en,general,intent_confirm,yes yeah,affirmation
+okay,en,general,intent_confirm,ok sure,acknowledgement
+ok,en,general,intent_confirm,okay,simple acknowledgement
+sure,en,general,intent_confirm,affirmative yes,confirmation
+correct,en,general,intent_confirm,right accurate,confirmation of correctness
+confirmed,en,general,intent_confirm,approved accepted,confirmation state
+approve,en,general,intent_confirm,accept authorize,approval action
+accepted,en,general,intent_confirm,approved,accepted state
+
+what,en,language,intent_question,which,question marker
+why,en,language,intent_question,,question marker
+how,en,language,intent_question,,question marker
+when,en,language,intent_question,,question marker
+where,en,language,intent_question,,question marker
+who,en,language,intent_question,,question marker
+which,en,language,intent_question,what,question marker
+can,en,language,intent_question,could,capability question
+could,en,language,intent_question,can,possibility question
+would,en,language,intent_question,,conditional question
+should,en,language,intent_question,,recommendation question
+does,en,language,intent_question,,question auxiliary
+do,en,language,intent_question,,question auxiliary
+did,en,language,intent_question,,question auxiliary
+is,en,language,intent_question,,question auxiliary
+are,en,language,intent_question,,question auxiliary
+explain,en,language,intent_clarify,describe elaborate,clarification request
+describe,en,language,intent_clarify,explain,clarification request
+clarify,en,language,intent_clarify,elaborate explain,clarification request
+elaborate,en,language,intent_clarify,expand clarify,clarification request
+expand,en,language,intent_clarify,detail elaborate,clarification request
+simplify,en,language,intent_clarify,shorten summarize,simplification request
+summarize,en,language,intent_clarify,brief condense,summarization request
+rephrase,en,language,intent_clarify,rewrite paraphrase,rewording request
+rewrite,en,language,intent_clarify,rephrase paraphrase,rewording request
+paraphrase,en,language,intent_clarify,rewrite rephrase,paraphrasing request
+detail,en,language,intent_clarify,details,specific information
+details,en,language,intent_clarify,detail,specific information
+example,en,language,intent_clarify,sample illustration,example request
+examples,en,language,intent_clarify,samples,example request
+meaning,en,language,intent_question,definition,semantic inquiry
+define,en,language,intent_question,meaning explanation,definition request
+definition,en,language,intent_question,meaning,definition inquiry
+compare,en,language,intent_question,contrast,evaluation request
+difference,en,language,intent_question,contrast distinction,comparison inquiry
+
+complete,en,automation,intent_command,finish execute,task completion command
+execute,en,automation,intent_command,run perform,execution command
+run,en,automation|computing,intent_command,execute launch,start execution
+start,en,general,intent_command,begin initiate,start action
+stop,en,general,intent_command,end terminate,stop action
+launch,en,computing,intent_command,open run,launch application
+open,en,computing,intent_command,launch access,open application
+close,en,computing,intent_command,exit terminate,close application
+build,en,computing,intent_command,create construct,build action
+create,en,general,intent_command,generate make,creation action
+generate,en,general,intent_command,create produce,generation action
+make,en,general,intent_command,create produce,creation action
+construct,en,computing,intent_command,build create,construction action
+develop,en,technology|computing,intent_command,build engineer,development action
+delete,en,computing,intent_command,remove erase,deletion action
+remove,en,general,intent_command,delete eliminate,removal action
+destroy,en,general,intent_command,delete eliminate,destroy action
+clear,en,computing,intent_command,clean reset,clear action
+reset,en,computing,intent_command,reinitialize restore,reset action
+install,en,computing,intent_command,setup deploy,installation action
+uninstall,en,computing,intent_command,remove delete,uninstallation action
+deploy,en,automation|computing,intent_command,release publish,deployment action
+configure,en,computing,intent_command,setup tune,configuration action
+setup,en,computing,intent_command,configure initialize,setup action
+initialize,en,computing,intent_command,start bootstrap,initialization action
+automate,en,automation,intent_command,orchestrate streamline,automation action
+orchestrate,en,automation,intent_command,coordinate automate,workflow coordination
+trigger,en,automation,intent_command,invoke activate,trigger execution
+invoke,en,automation,intent_command,call execute,invoke process
+perform,en,general,intent_command,execute conduct,perform action
+fetch,en,computing,intent_command,retrieve collect,data retrieval
+retrieve,en,computing,intent_command,fetch obtain,data retrieval
+collect,en,general,intent_command,gather retrieve,data collection
+extract,en,automation|computing,intent_command,parse scrape,extraction action
+parse,en,computing,intent_command,analyze tokenize,parsing action
+transform,en,computing,intent_command,convert modify,transformation action
+calculate,en,mathematics,intent_command,compute solve,mathematical calculation
+compute,en,mathematics|computing,intent_command,calculate process,computation action
+solve,en,mathematics,intent_command,calculate resolve,problem solving
+compile,en,computing,intent_command,build assemble,compilation action
+render,en,computing,intent_command,display generate,rendering action
+send,en,computing,intent_command,transmit dispatch,send action
+upload,en,computing,intent_command,transfer submit,upload action
+download,en,computing,intent_command,fetch retrieve,download action
+copy,en,computing,intent_command,duplicate clone,copy action
+move,en,computing,intent_command,transfer relocate,move action
+rename,en,computing,intent_command,retitle change,rename action
+login,en,computing,intent_command,signin authenticate,authentication action
+logout,en,computing,intent_command,signout disconnect,logout action
+connect,en,computing,intent_command,link attach,connection action
+disconnect,en,computing,intent_command,detach unlink,disconnection action
+analyze,en,science|computing,intent_command,inspect examine,analysis action
+inspect,en,computing,intent_command,review analyze,inspection action
+scan,en,computing,intent_command,inspect search,scan action
+validate,en,computing,intent_command,verify confirm,validation action
+verify,en,computing,intent_command,validate check,verification action
+convert,en,computing,intent_command,transform translate,conversion action
+translate,en,language,intent_command,convert interpret,translation action
+fix,en,computing,intent_command,repair patch,fix issue
+repair,en,computing,intent_command,fix restore,repair action
+patch,en,computing,intent_command,fix update,software patching
+debug,en,computing,intent_command,troubleshoot inspect,debugging action
+troubleshoot,en,computing,intent_command,debug diagnose,troubleshooting action
+search,en,computing,intent_command,find lookup,search action
+lookup,en,computing,intent_command,search query,lookup action
+query,en,computing,intent_command,search request,query action
+find,en,general,intent_command,discover locate,find action
+discover,en,general,intent_command,find identify,discovery action
+
+selenium,en,automation|computing,0x0000000000090000,webdriver,browser automation framework
+webdriver,en,automation|computing,0x0000000000090000,selenium,browser driver
+playwright,en,automation|computing,0x0000000000090000,browserautomation,browser automation framework
+puppeteer,en,automation|computing,0x0000000000090000,browserautomation,browser automation framework
+uipath,en,automation,0x0000000000010000,rpa,robotic process automation platform
+automationanywhere,en,automation,0x0000000000010000,rpa,RPA platform
+powerautomate,en,automation,0x0000000000010000,workflow,microsoft automation platform
+workflow,en,automation,0x0000000000010000,process automation,workflow orchestration
+orchestrator,en,automation,0x0000000000010000,controller coordinator,automation controller
+pipeline,en,automation|computing,0x0000000000090000,workflow,data pipeline
+bot,en,automation,0x0000000000010000,agent automation,software automation bot
+agent,en,automation|computing,0x0000000000090000,assistant autonomous,autonomous execution entity
+robot,en,automation,0x0000000000010000,bot machine,robotic entity
+autonomous,en,automation,0x0000000000010000,selfdriven automatic,self-operating system
+scheduler,en,automation,0x0000000000010000,timer orchestrator,task scheduling system
+
+computer,en,computing,0x0000000000080000,system machine,computing device
+software,en,computing,0x0000000000080000,application program,software system
+hardware,en,computing,0x0000000000080000,device electronics,physical computing components
+cpu,en,computing,0x0000000000080000,processor,central processing unit
+gpu,en,computing,0x0000000000080000,graphicsprocessor,graphics processing unit
+memory,en,computing,0x0000000000080000,ram storage,computer memory
+ram,en,computing,0x0000000000080000,memory,random access memory
+database,en,computing,0x0000000000080000,db datastore,data storage system
+sql,en,computing,0x0000000000080000,database query,structured query language
+api,en,computing,0x0000000000080000,interface endpoint,application programming interface
+sdk,en,computing,0x0000000000080000,toolkit framework,software development kit
+framework,en,computing,0x0000000000080000,library platform,software framework
+library,en,computing,0x0000000000080000,module package,reusable software package
+compiler,en,computing,0x0000000000080000,builder translator,source code compiler
+parser,en,computing,0x0000000000080000,analyzer tokenizer,text parser
+tokenizer,en,computing|language,0x0000000000180000,parser lexer,text tokenization engine
+linux,en,computing,0x0000000000080000,unix operating-system,linux operating system
+windows,en,computing,0x0000000000080000,microsoft os,windows operating system
+docker,en,computing,0x0000000000080000,container virtualization,container platform
+kubernetes,en,computing,0x0000000000080000,k8s orchestration,container orchestration platform
+cloud,en,technology|computing,0x0000000000080002,aws azure,cloud computing
+network,en,computing,0x0000000000080000,connection communication,network infrastructure
+protocol,en,computing,0x0000000000080000,standard communication,communication standard
+backend,en,computing,0x0000000000080000,server api,backend system
+frontend,en,computing,0x0000000000080000,ui client,frontend interface
+fullstack,en,computing,0x0000000000080000,backend frontend,full-stack development
+
+mathematics,en,mathematics,0x0000000000000008,math,mathematics domain
+algebra,en,mathematics,0x0000000000000008,equations,branch of mathematics
+geometry,en,mathematics,0x0000000000000008,shapes spatial,branch of mathematics
+trigonometry,en,mathematics,0x0000000000000008,trig angles,branch of mathematics
+calculus,en,mathematics,0x0000000000000008,differentiation integration,advanced mathematics
+statistics,en,mathematics,0x0000000000000008,probability analytics,data mathematics
+probability,en,mathematics,0x0000000000000008,statistics chance,likelihood mathematics
+equation,en,mathematics,0x0000000000000008,formula expression,mathematical statement
+matrix,en,mathematics,0x0000000000000008,array vector,mathematical matrix
+vector,en,mathematics|physics,0x0000000000020008,direction magnitude,vector quantity
+derivative,en,mathematics,0x0000000000000008,calculus slope,rate of change
+integration,en,mathematics,0x0000000000000008,integral calculus,mathematical integration
+function,en,mathematics,0x0000000000000008,mapping relation,mathematical function
+logic,en,mathematics,0x0000000000000008,boolean reasoning,formal reasoning system
+
+physics,en,physics|science,0x0000000000020004,mechanics,physical science
+chemistry,en,chemistry|science,0x0000000000040004,reactions materials,chemical science
+biology,en,science,0x0000000000000004,life organisms,biological science
+astronomy,en,science,0x0000000000000004,space universe,study of celestial bodies
+gravity,en,physics|science,0x0000000000020004,force attraction,physical force
+quantum,en,physics|science,0x0000000000020004,quantummechanics,microscopic physics
+energy,en,physics|science,0x0000000000020004,power force,physical energy
+atom,en,chemistry|science,0x0000000000040004,particle element,atomic unit
+molecule,en,chemistry|science,0x0000000000040004,compound particle,molecular structure
+reaction,en,chemistry|science,0x0000000000040004,chemicalprocess,chemical reaction
+
+language,en,language,0x0000000000000010,linguistics,natural language domain
+grammar,en,linguistics|language,0x0000000000100010,syntax rules,language grammar
+syntax,en,linguistics|language,0x0000000000100010,grammar structure,language structure
+semantics,en,linguistics|language,0x0000000000100010,meaning interpretation,semantic meaning
+linguistics,en,linguistics|language,0x0000000000100010,language science,study of language
+sentence,en,language,0x0000000000000010,statement phrase,linguistic structure
+paragraph,en,language,0x0000000000000010,text block,group of sentences
+noun,en,language,0x0000000000000010,name object,part of speech
+verb,en,language,0x0000000000000010,action word,part of speech
+adjective,en,language,0x0000000000000010,descriptor modifier,part of speech
+pronoun,en,language,0x0000000000000010,reference word,part of speech
+
+business,en,business,0x0000000000000400,economics commerce,business domain
+finance,en,business,0x0000000000000400,money accounting,financial domain
+accounting,en,business,0x0000000000000400,bookkeeping finance,financial recording
+procurement,en,business,0x0000000000000400,purchasing sourcing,business purchasing
+invoice,en,business,0x0000000000000400,billing payment,billing document
+payment,en,business,0x0000000000000400,transaction billing,financial payment
+vendor,en,business,0x0000000000000400,supplier provider,business supplier
+customer,en,business,0x0000000000000400,client consumer,business customer
+stakeholder,en,business,0x0000000000000400,participant owner,business participant
+supplychain,en,business,0x0000000000000400,logistics distribution,supply management
+logistics,en,business,0x0000000000000400,transport distribution,goods movement
+economics,en,business,0x0000000000000400,finance markets,economic systems
+investment,en,business,0x0000000000000400,funding capital,financial investment
+
+medical,en,medical,0x0000000000000100,health medicine,medical domain
+doctor,en,medical,0x0000000000000100,physician clinician,medical professional
+hospital,en,medical,0x0000000000000100,clinic healthcare,medical institution
+disease,en,medical,0x0000000000000100,illness disorder,medical condition
+symptom,en,medical,0x0000000000000100,indicator sign,medical indicator
+diagnosis,en,medical,0x0000000000000100,assessment evaluation,medical assessment
+treatment,en,medical,0x0000000000000100,therapy care,medical treatment
+therapy,en,medical,0x0000000000000100,treatment rehabilitation,medical therapy
+patient,en,medical,0x0000000000000100,sickperson client,medical recipient
+anatomy,en,medical,0x0000000000000100,body structure,study of body
+physiology,en,medical,0x0000000000000100,biology function,body functions
+virus,en,medical,0x0000000000000100,pathogen infection,viral entity
+bacteria,en,medical,0x0000000000000100,microbe germ,bacterial organism
+infection,en,medical,0x0000000000000100,contamination disease,infectious condition

@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Select-String -Path \"Z:\\\\._repos\\\\SORPOROOL\\\\src\\\\sp_core.c\" -Pattern \"th_rel|tde_|odat|relationships\")",
+      "PowerShell(cmake --build \"Z:\\\\._repos\\\\ARIVULAR\\\\build\" --config Release 2>&1)",
+      "PowerShell(Copy-Item \"Z:\\\\._repos\\\\SORPOROOL\\\\build\\\\sorporool.dll\" \"Z:\\\\._repos\\\\ARIVULAR\\\\build\\\\sorporool.dll\" -Force)"
+    ]
+  }
+}

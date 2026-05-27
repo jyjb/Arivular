@@ -1,0 +1,47 @@
+# ── Build output — gitignored entirely; never commit ─────────────────────
+build/
+archives/
+
+# Legacy build directories (Makefile fallback names)
+build_*/
+obj/
+lib/
+
+# ── Compiled artifacts ────────────────────────────────────────────────────
+*.o
+*.a
+*.so
+*.so.*
+*.dll
+*.dylib
+*.lib
+*.exp
+*.pdb
+
+# ── Executables ───────────────────────────────────────────────────────────
+*.exe
+arivular_demo
+ari_cli
+test_*
+
+# ── CMake generated metadata ──────────────────────────────────────────────
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+install_manifest.txt
+_CPack_Packages/
+*.vcxproj
+*.vcxproj.filters
+*.sln
+*.slnx
+*.suo
+*.user
+.vs/
+
+# ── IDE / editor ──────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

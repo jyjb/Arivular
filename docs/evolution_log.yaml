@@ -1,0 +1,175 @@
+---
+# ARIVULAR Cognitive Architecture Evolution Log
+# Written after each stage/substage — use this to resume if implementation drifts.
+# Format: each entry has stage, substage, status, files_changed, and notes.
+
+completed_date: "2026-05-17"
+
+evolution_path:
+  - Static Embedding Processing         # DONE — baseline (unchanged)
+  - Contextual Semantic Weighting       # Stage 2 — COMPLETE
+  - Attention-Based Contextual Encoding # Stage 3 — COMPLETE
+  - Operational Cognition               # Stage 4 — COMPLETE
+  - Adaptive Procedural Intelligence    # Stage 5 — COMPLETE
+
+# ── How to resume from this log ──────────────────────────────────────────
+# 1. Check each substage's status field.
+# 2. The first non-complete substage is where to resume.
+# 3. Each substage lists exact files and the change description.
+# 4. All new public symbols are declared in their respective .h files;
+#    implementations are in the paired .c files.
+
+stages:
+
+  - id: "2"
+    name: "Contextual Semantic Weighting"
+    status: complete
+    substages:
+
+      - id: "2.1"
+        name: "KN_CTX_NEIGHBOR_WEIGHT flag"
+        status: complete
+        files:
+          - Z:\._repos\KANNIPPU\src\include\kanippu\context.h
+        change: "Add KN_CTX_NEIGHBOR_WEIGHT = 0x08u to context flag bitmask"
+
+      - id: "2.2"
+        name: "neighbor_weight_pass implementation"
+        status: complete
+        files:
+          - Z:\._repos\KANNIPPU\src\context.c
+        change: |
+          - Add #include transition.h
+          - Add static neighbor_weight_pass(toks, count, ids, ar)
+            * alpha = 0.20f
+            * For each token i: blend vec[i] with left/right neighbor vecs
+              weighted by kn_transition_score(ids[i-1],ids[i]) and kn_transition_score(ids[i],ids[i+1])
+            * Write into arena-allocated new_vecs[], replace toks[i].vec
+          - In kn_context_exec(), after seq_transform, if KN_CTX_NEIGHBOR_WEIGHT:
+            call neighbor_weight_pass then re-pool with kn_pool_tokens()
+
+  - id: "3"
+    name: "Attention-Based Contextual Encoding"
+    status: complete
+    substages:
+
+      - id: "3.1"
+        name: "KN_XFORM_ATTN_HEAD type + API declarations"
+        status: complete
+        files:
+          - Z:\._repos\KANNIPPU\src\include\kanippu\transform.h
+        change: |
+          - Add KN_XFORM_ATTN_HEAD = 9 to enum (KN_XFORM__COUNT becomes 10)
+          - Declare kn_xform_apply_attn_batch(xf, toks, count, ar)
+          - Declare kn_xform_new_attn_head(name, dim, Wq, Wk, Wv)
+
+      - id: "3.2"
+        name: "softmax + attention implementation in transform.c"
+        status: complete
+        files:
+          - Z:\._repos\KANNIPPU\src\transform.c
+        change: |
+          - Add softmax_inplace(float *x, int n): subtract max, exp, normalise
+          - Add apply_attn_head_single stub (returns KN_ERR_INVAL — single token unsupported)
+          - Extend dispatch[KN_XFORM__COUNT] with apply_attn_head_single at index 9
+          - Add kn_xform_apply_attn_batch():
+              * Unpack Wq/Wk/Wv from xf->weights [3 * dim * dim]
+              * Project Q=Wq*xi, K=Wk*xi, V=Wv*xi for each token
+              * For each query i: scores[j] = dot(Q[i],K[j]) / sqrt(dim), softmax
+              * output[i] = sum_j(scores[j] * V[j])
+              * Replace toks[i].vec with arena-allocated output
+          - Add kn_xform_new_attn_head(): packs [Wq|Wk|Wv] into single weights buffer
+
+      - id: "3.3"
+        name: "Attention special path in sequence.c"
+        status: complete
+        files:
+          - Z:\._repos\KANNIPPU\src\sequence.c
+        change: |
+          - In kn_seq_transform(), before the per-token loop:
+            if xf && xf->type == KN_XFORM_ATTN_HEAD:
+              * Fetch all tokens with kn_xform_apply(NULL, tok, ar) (no transform)
+              * Call kn_xform_apply_attn_batch(xf, toks, count, ar)
+              * Set out_dim from toks[0].dim, skip per-token loop
+          - Direction is ignored for attention (always full-sequence)
+
+  - id: "4"
+    name: "Operational Cognition"
+    status: complete
+    substages:
+
+      - id: "4a"
+        name: "Correction loop — ESCALATE retry with relaxed threshold"
+        status: complete
+        files:
+          - Z:\._repos\Arivular\src\cognitive_core.c
+        change: |
+          - After reasoning step, if strategy == ARI_STRATEGY_ESCALATE
+            AND vocab_result.valid AND ctx_min_score > 0.05f:
+            * Clone ctx_params, halve min_score
+            * Re-run ari_ctx_query with relaxed params
+            * If new top_score > old, accept new ctx_result and re-reason
+          - Log correction event via ARI_LOG_D
+
+      - id: "4b"
+        name: "Session history ring"
+        status: complete
+        files:
+          - Z:\._repos\Arivular\src\arivular_internal.h
+          - Z:\._repos\Arivular\src\cognitive_core.c
+        change: |
+          - arivular_internal.h:
+            * Add ARI_SESSION_HISTORY_DEPTH 8
+            * Add ari_session_entry_t { query[256], intent[24], strategy[24], top_score, latency_us }
+            * Add session_history[8], session_history_head, session_history_count to engine struct
+          - cognitive_core.c:
+            * After ari_sched_end(), push completed request into ring buffer
+
+      - id: "4c"
+        name: "Tool dispatch coordinator"
+        status: complete
+        files:
+          - Z:\._repos\Arivular\src\include\tool_coordinator.h  (new)
+          - Z:\._repos\Arivular\src\tool_coordinator.c           (new)
+          - Z:\._repos\Arivular\src\arivular_internal.h
+          - Z:\._repos\Arivular\src\cognitive_core.c
+        change: |
+          - tool_coordinator.h: ari_tool_fn typedef, ari_tool_descriptor_t, ari_tool_registry_t
+          - tool_coordinator.c: ari_tool_register(), ari_tool_dispatch()
+          - Engine struct: add tool_registry field
+          - cognitive_core.c: after ESCALATE, before generation, try ari_tool_dispatch()
+          - arivular.h: expose arivular_register_tool() public API
+
+  - id: "5"
+    name: "Adaptive Procedural Intelligence"
+    status: complete
+    substages:
+
+      - id: "5.1"
+        name: "Relation traversal — sorkuvai bridge + platform loaders"
+        status: complete
+        files:
+          - Z:\._repos\KANNIPPU\src\include\external\sorkuvai.h
+          - Z:\._repos\KANNIPPU\src\platform\windows\platform.c
+          - Z:\._repos\KANNIPPU\src\platform\posix\platform.c
+        change: |
+          - sorkuvai.h:
+            * Add KN_SK_REL_PARENT/CHILD/ANTONYM/RELATED/ANY constants
+            * Add ve_synonym_lookup_fn and ve_get_relations_fn typedefs
+            * Add synonym_lookup and get_relations fields to kn_sorkuvai_api_t
+          - Both platform.c: load ve_synonym_lookup and ve_get_relations
+            as non-fatal optional symbols (NULL if not present in DLL)
+
+      - id: "5.2"
+        name: "kn_transition_update_scorer — adaptive weight update"
+        status: complete
+        files:
+          - Z:\._repos\KANNIPPU\src\include\kanippu\transition.h
+          - Z:\._repos\KANNIPPU\src\transition.c
+        change: |
+          - transition.h: declare kn_transition_update_scorer(gradient, dim, lr)
+                          and kn_transition_get_linear_weights(out, dim)
+          - transition.c: implement both:
+            * update_scorer: g_lin_w[i] -= lr * gradient[i] for i in 0..2*dim-1
+            * get_linear_weights: memcpy g_lin_w into caller buffer
+            * Both return KN_ERR_STATE if no linear scorer is active
