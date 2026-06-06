@@ -24,6 +24,10 @@
 #  include "tharavu_dll.h"
 #endif
 
+#ifdef ARIVULAR_WITH_SLM
+#  include "slispmanager.h"
+#endif
+
 /* ── Platform mutex for arivular_create() / arivular_destroy() (R7) ─────── *
  * Process-wide creation-path guard.  Follows the same #ifdef _WIN32 / #else  *
  * platform abstraction pattern already used in scheduler.c.                  *
@@ -88,7 +92,11 @@ ARI_API void ARI_CALL ari_config_defaults(ari_config_t *cfg) {
     memset(cfg, 0, sizeof(*cfg));
     cfg->ctx_top_k         = ARI_DEFAULT_CTX_TOPK;
     cfg->ctx_min_score     = ARI_DEFAULT_CTX_MINSCORE;
+    cfg->ctx_max_chars     = 2000;
     cfg->max_output_chars  = ARI_DEFAULT_MAX_CHARS;
+    cfg->kn_heads          = 4;
+    cfg->kn_head_dim       = 16;
+    cfg->kn_max_seq_len    = 512;
     cfg->log_level         = ARI_LOG_INFO;
     /* Cognition policy — matches the built-in calibrated values in reasoning_engine.c */
     cfg->policy.clarify_intent_threshold     = 0.45f;
@@ -118,6 +126,12 @@ ARI_API void ARI_CALL ari_config_defaults(ari_config_t *cfg) {
     /* Session management defaults */
     cfg->session_id[0]       = '\0';
     cfg->session_id_strategy = ARI_SESSION_UUID;
+    /* SORPOROOL state directory — must not land under knowledge/ */
+    strncpy(cfg->sorporool_state_root, "./arivular_log/sorporool",
+            sizeof(cfg->sorporool_state_root) - 1);
+    /* POROOL phrasing directory — must not land under knowledge/ */
+    strncpy(cfg->porool_phrasing_root, "./arivular_log/porool",
+            sizeof(cfg->porool_phrasing_root) - 1);
 }
 
 /* ── Engine creation ─────────────────────────────────────────────────────── */
@@ -132,20 +146,23 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
     ari_config_defaults(&cfg);
     if (config) {
         /* Merge: use caller values where non-zero/non-null. */
-        if (config->sorpayir_voc_path)  cfg.sorpayir_voc_path  = config->sorpayir_voc_path;
-        if (config->sorpayir_csv_path)  cfg.sorpayir_csv_path  = config->sorpayir_csv_path;
-        if (config->vocab_logical_name) cfg.vocab_logical_name = config->vocab_logical_name;
-        if (config->tharavu_ini_path)     cfg.tharavu_ini_path     = config->tharavu_ini_path;
-        if (config->context_ini_path)   cfg.context_ini_path   = config->context_ini_path;
-        if (config->context_target)     cfg.context_target     = config->context_target;
-        if (config->kanippu_path)           cfg.kanippu_path           = config->kanippu_path;
-        if (config->aarivaalan_voc_path)    cfg.aarivaalan_voc_path    = config->aarivaalan_voc_path;
-        if (config->ctx_top_k      > 0) cfg.ctx_top_k          = config->ctx_top_k;
-        if (config->ctx_min_score  > 0) cfg.ctx_min_score      = config->ctx_min_score;
-        if (config->max_output_chars> 0)cfg.max_output_chars   = config->max_output_chars;
-        if (config->log_level      > 0) cfg.log_level          = config->log_level;
-        if (config->log_callback)       cfg.log_callback       = config->log_callback;
-        if (config->log_userdata)       cfg.log_userdata       = config->log_userdata;
+        if (config->sorpayir_voc_path)   cfg.sorpayir_voc_path   = config->sorpayir_voc_path;
+        if (config->sorpayir_csv_path)   cfg.sorpayir_csv_path   = config->sorpayir_csv_path;
+        if (config->vocab_logical_name)  cfg.vocab_logical_name  = config->vocab_logical_name;
+        if (config->context_target)      cfg.context_target      = config->context_target;
+        if (config->kanippu_path)        cfg.kanippu_path        = config->kanippu_path;
+        if (config->aarivaalan_voc_path) cfg.aarivaalan_voc_path = config->aarivaalan_voc_path;
+        if (config->avp_domain_graph)    cfg.avp_domain_graph    = config->avp_domain_graph;
+        if (config->ctx_top_k      > 0)  cfg.ctx_top_k           = config->ctx_top_k;
+        if (config->ctx_min_score  > 0)  cfg.ctx_min_score       = config->ctx_min_score;
+        if (config->ctx_max_chars  > 0)  cfg.ctx_max_chars        = config->ctx_max_chars;
+        if (config->max_output_chars> 0) cfg.max_output_chars    = config->max_output_chars;
+        if (config->kn_heads       > 0)  cfg.kn_heads            = config->kn_heads;
+        if (config->kn_head_dim    > 0)  cfg.kn_head_dim         = config->kn_head_dim;
+        if (config->kn_max_seq_len > 0)  cfg.kn_max_seq_len      = config->kn_max_seq_len;
+        if (config->log_level      > 0)  cfg.log_level           = config->log_level;
+        if (config->log_callback)        cfg.log_callback        = config->log_callback;
+        if (config->log_userdata)        cfg.log_userdata        = config->log_userdata;
         /* Merge cognition policy field-by-field; zero means "keep default". */
         {
             const ari_cognition_policy_t *p = &config->policy;
@@ -178,6 +195,14 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
             strncpy(cfg.session_id, config->session_id, sizeof(cfg.session_id) - 1);
         if (config->session_id_strategy != ARI_SESSION_UUID)
             cfg.session_id_strategy = config->session_id_strategy;
+        /* SORPOROOL state root — caller override */
+        if (config->sorporool_state_root[0] != '\0')
+            strncpy(cfg.sorporool_state_root, config->sorporool_state_root,
+                    sizeof(cfg.sorporool_state_root) - 1);
+        /* POROOL phrasing root — caller override */
+        if (config->porool_phrasing_root[0] != '\0')
+            strncpy(cfg.porool_phrasing_root, config->porool_phrasing_root,
+                    sizeof(cfg.porool_phrasing_root) - 1);
     }
 
     /* Configure logging before anything else. */
@@ -240,6 +265,7 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
     e->madhiporool = ari_mp_create();       /* optional; degraded if NULL */
     e->aarivaalan  = ari_aav_create();      /* optional; degraded if NULL */
     e->sorporool   = ari_sp_create();       /* optional; degraded if NULL */
+    e->arivuporool = ari_avp_create();      /* optional; degraded if NULL */
 
     if (!e->tharavu || !e->sorpayir || !e->vocab || !e->context || !e->transform ||
         !e->reasoning || !e->planner || !e->generator || !e->scheduler) {
@@ -261,9 +287,27 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
         return NULL;
     }
 
+    /* ocfg_path removed 2026-05-30 — caller (CLI/App) reads .ocfg, calls
+     * tde_set_base_path/tde_set_dim/tde_set_hash_cap, then passes explicit
+     * values via ari_config_t.  ARIVULAR_WITH_SLM stays for plan S-expression
+     * processing; only the config-reading block is removed. */
+
+    /* Propagate avp_domain_graph into engine for ARIVUPOROOL coordinator. */
+    if (cfg.avp_domain_graph && cfg.avp_domain_graph[0]) {
+        strncpy(e->avp_graph_root, cfg.avp_domain_graph,
+                sizeof(e->avp_graph_root) - 1);
+    } else {
+        strncpy(e->avp_graph_root, "general.knowledgegraph",
+                sizeof(e->avp_graph_root) - 1);
+    }
+
+    /* Store SORPOROOL state root so madhiporool_coordinator can find it. */
+    strncpy(e->sorporool_state_root, cfg.sorporool_state_root,
+            sizeof(e->sorporool_state_root) - 1);
+
     /* Initialize THARAVU first — it underpins Sorkuvai and Porool. */
     {
-        int th_rc = ari_tharavu_init(e->tharavu, NULL, cfg.tharavu_ini_path);
+        int th_rc = ari_tharavu_init(e->tharavu, NULL, NULL);
         if (th_rc == 0) {
             /* AI-05: register THARAVU in the contract layer. */
             int grv = ari_gen_register(e->gen_registry, ARI_MODULE_THARAVU,
@@ -310,42 +354,14 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
     /* Initialize transformation coordinator (KANIPPU optional). */
     ari_transform_init(e->transform, cfg.kanippu_path);
 
-    /* Initialize context coordinator (Porool). */
-    {
-        int rc = ari_ctx_init(e->context, cfg.context_ini_path);
-        if (rc != 0) {
-            ARI_LOG_W("core", "Porool unavailable — context retrieval disabled");
-        } else {
-            /* Register Porool in the generation registry. */
-            ari_gen_register(e->gen_registry, ARI_MODULE_POROOL,
-                             ARI_GENERATION_INITIAL);
-            ari_obs_emit(e->obs, ARI_EVT_MODULE_INIT, ARI_MODULE_POROOL,
-                         ARI_GENERATION_INITIAL, "Porool initialized");
-
-            /* Build Porool's descriptor, including its embedding dimension now
-             * that porool_dim() is available via ari_ctx_get_dim(). */
-            int pr_dim = ari_ctx_get_dim(e->context);
-            ari_descriptor_init(&e->desc_porool, ARI_MODULE_POROOL, "1.0.0");
-            e->desc_porool.vector_dimension    = (uint32_t)(pr_dim > 0 ? pr_dim : 0);
-            e->desc_porool.vocab_generation_id = ARI_GENERATION_INITIAL;
-            e->desc_porool.capabilities =
-                ARI_CAP_SEARCH_TOPK | ARI_CAP_RERANK | ARI_CAP_EMBED;
-            e->desc_porool.compat_flags =
-                ARI_COMPAT_PERSISTENT | ARI_COMPAT_GENERATION_AWARE |
-                (pr_dim > 0 ? ARI_COMPAT_VECTORS_PRESENT : 0u);
-            /* POROOL embeds via SORKUVAI internally; model upgraded to xavier-v1. */
-            strncpy(e->desc_porool.embedding_model_id, "xavier-v1",
-                    sizeof(e->desc_porool.embedding_model_id) - 1);
-            ari_descriptor_finalize(&e->desc_porool);
-        }
-    }
-
-    /* Initialize vocabulary coordinator (Sorkuvai). */
+    /* Initialize vocabulary coordinator (Sorkuvai + KANNIPPU) FIRST.
+     * POROOL's porool_create no longer calls ve_init — SORKUVAI must be up
+     * before ari_ctx_init so that porool_dim() returns the correct value. */
     {
         const char *vocab_name = cfg.vocab_logical_name
                                  ? cfg.vocab_logical_name
                                  : ARI_DEFAULT_VOCAB_NAME;
-        int rc = ari_vocab_init(e->vocab, vocab_name, cfg.tharavu_ini_path);
+        int rc = ari_vocab_init(e->vocab, vocab_name, NULL);
         if (rc != 0) {
             ARI_LOG_W("core", "Sorkuvai unavailable — vocabulary degraded");
         } else {
@@ -398,6 +414,36 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
         }
     }
 
+    /* Initialize context coordinator (Porool) — SORKUVAI must already be up. */
+    {
+        int rc = ari_ctx_init(e->context, NULL, "knowledge",
+                              cfg.porool_phrasing_root);
+        if (rc != 0) {
+            ARI_LOG_W("core", "Porool unavailable — context retrieval disabled");
+        } else {
+            /* Register Porool in the generation registry. */
+            ari_gen_register(e->gen_registry, ARI_MODULE_POROOL,
+                             ARI_GENERATION_INITIAL);
+            ari_obs_emit(e->obs, ARI_EVT_MODULE_INIT, ARI_MODULE_POROOL,
+                         ARI_GENERATION_INITIAL, "Porool initialized");
+
+            /* Build Porool's descriptor. porool_dim() returns correct value now
+             * that SORKUVAI is already initialized. */
+            int pr_dim = ari_ctx_get_dim(e->context);
+            ari_descriptor_init(&e->desc_porool, ARI_MODULE_POROOL, "1.0.0");
+            e->desc_porool.vector_dimension    = (uint32_t)(pr_dim > 0 ? pr_dim : 0);
+            e->desc_porool.vocab_generation_id = ARI_GENERATION_INITIAL;
+            e->desc_porool.capabilities =
+                ARI_CAP_SEARCH_TOPK | ARI_CAP_RERANK | ARI_CAP_EMBED;
+            e->desc_porool.compat_flags =
+                ARI_COMPAT_PERSISTENT | ARI_COMPAT_GENERATION_AWARE |
+                (pr_dim > 0 ? ARI_COMPAT_VECTORS_PRESENT : 0u);
+            strncpy(e->desc_porool.embedding_model_id, "xavier-v1",
+                    sizeof(e->desc_porool.embedding_model_id) - 1);
+            ari_descriptor_finalize(&e->desc_porool);
+        }
+    }
+
     /* Initialize MADHIPOROOL — validation cortex, confidence evaluator, and
      * bounded cognition enforcement engine.  Degrades gracefully if unavailable. */
     if (e->madhiporool) {
@@ -437,12 +483,12 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
     }
 
     /* Initialize SORPOROOL — document semantic cognition engine.
-     * Degrades gracefully if unavailable.  Uses the same ini paths as
-     * THARAVU (tharavu_ini_path) and Porool (context_ini_path). */
+     * THARAVU is pre-configured by the caller; ari_sp_init detects it via
+     * tde_get_base_path() (no explicit ini_path signal needed). */
     if (e->sorporool) {
-        int rc = ari_sp_init(e->sorporool,
-                             cfg.tharavu_ini_path,
-                             cfg.context_ini_path);
+        int rc = ari_sp_init(e->sorporool, NULL, NULL,
+                             cfg.sorporool_state_root,
+                             cfg.porool_phrasing_root);
         if (rc == 0) {
             ari_descriptor_init(&e->desc_sorporool, "SORPOROOL", "1.0.0");
             e->desc_sorporool.capabilities =
@@ -452,6 +498,25 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
             ari_gen_register(e->gen_registry, "SORPOROOL", ARI_GENERATION_INITIAL);
             ari_obs_emit(e->obs, ARI_EVT_MODULE_INIT, "SORPOROOL",
                          ARI_GENERATION_INITIAL, "SORPOROOL initialized");
+        }
+    }
+
+    /* Initialize ARIVUPOROOL — domain knowledge graph engine.
+     * Degrades gracefully when avp_domain_graph is NULL/empty (disabled)
+     * or when the graph files are not yet built (empty context). */
+    if (e->arivuporool) {
+        int rc = ari_avp_init(e->arivuporool, e);
+        if (rc == 0) {
+            e->avp_ready = 1;
+            ari_descriptor_init(&e->desc_arivuporool, "ARIVUPOROOL", "1.0.0");
+            e->desc_arivuporool.capabilities = ARI_CAP_SEARCH_TOPK;
+            e->desc_arivuporool.compat_flags = ARI_COMPAT_PERSISTENT;
+            ari_descriptor_finalize(&e->desc_arivuporool);
+            ari_gen_register(e->gen_registry, "ARIVUPOROOL", ARI_GENERATION_INITIAL);
+            ari_obs_emit(e->obs, ARI_EVT_MODULE_INIT, "ARIVUPOROOL",
+                         ARI_GENERATION_INITIAL, "ARIVUPOROOL initialized");
+        } else {
+            e->avp_ready = 0;
         }
     }
 
@@ -501,10 +566,11 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
     }
 
     /* Build Arivular's own descriptor and run ecosystem health check.
-     * Array sized for all 9 subsystems: ARIVULAR + SORKUVAI + POROOL +
-     * MADHIPOROOL + AARIVAALAN + KANNIPPU + THARAVU + SORPAYIR + SORPOROOL. */
+     * Array sized for all 10 subsystems: ARIVULAR + SORKUVAI + POROOL +
+     * MADHIPOROOL + AARIVAALAN + KANNIPPU + THARAVU + SORPAYIR + SORPOROOL
+     * + ARIVUPOROOL. */
     {
-        const ari_module_descriptor_t *descs[9];
+        const ari_module_descriptor_t *descs[10];
         int dcount = 0;
         char health_report[256];
         ari_valid_result_t vrc;
@@ -534,8 +600,10 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
         /* R40: SORPAYIR included so semantic consistency is validated. */
         if (e->desc_sorpayir.magic  == ARI_CONTRACT_MAGIC)
             descs[dcount++] = &e->desc_sorpayir;
-        if (e->desc_sorporool.magic == ARI_CONTRACT_MAGIC)
+        if (e->desc_sorporool.magic   == ARI_CONTRACT_MAGIC)
             descs[dcount++] = &e->desc_sorporool;
+        if (e->desc_arivuporool.magic == ARI_CONTRACT_MAGIC)
+            descs[dcount++] = &e->desc_arivuporool;
 
         vrc = ari_obs_health_check(e->obs, descs, dcount,
                                    health_report, (int)sizeof(health_report));
@@ -549,17 +617,18 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
      * Verify every populated descriptor before the engine enters READY.
      * A corrupt or unsigned descriptor prevents reaching initialized==1. */
     {
-        const ari_module_descriptor_t *all_descs[9];
+        const ari_module_descriptor_t *all_descs[10];
         int nd = 0, di;
         all_descs[nd++] = &e->desc_arivular;
-        if (e->desc_sorkuvai.magic   == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_sorkuvai;
-        if (e->desc_porool.magic     == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_porool;
+        if (e->desc_sorkuvai.magic    == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_sorkuvai;
+        if (e->desc_porool.magic      == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_porool;
         if (e->desc_madhiporool.magic == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_madhiporool;
-        if (e->desc_aarivaalan.magic == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_aarivaalan;
-        if (e->desc_kannippu.magic   == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_kannippu;
-        if (e->desc_tharavu.magic    == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_tharavu;
-        if (e->desc_sorpayir.magic   == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_sorpayir;
-        if (e->desc_sorporool.magic  == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_sorporool;
+        if (e->desc_aarivaalan.magic  == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_aarivaalan;
+        if (e->desc_kannippu.magic    == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_kannippu;
+        if (e->desc_tharavu.magic     == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_tharavu;
+        if (e->desc_sorpayir.magic    == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_sorpayir;
+        if (e->desc_sorporool.magic   == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_sorporool;
+        if (e->desc_arivuporool.magic == ARI_CONTRACT_MAGIC) all_descs[nd++] = &e->desc_arivuporool;
         for (di = 0; di < nd; di++) {
             int vrc = ari_descriptor_verify(all_descs[di]);
             if (vrc != ARI_OK) {
@@ -578,35 +647,6 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
     ari_reasoning_init(e->reasoning);
     ari_reasoning_set_policy(e->reasoning, &cfg.policy);
 
-    /* Load domain intent keywords from THARAVU (reasoning.intent_keywords ODAT).
-     * Keeps domain knowledge in the data engine — no recompile to add new domains. */
-#ifdef ARIVULAR_WITH_THARAVU
-    {
-        tde_handle_t kw_tbl = tde_open_odat("reasoning.intent_keywords");
-        if (kw_tbl) {
-            int rows = tde_row_count(kw_tbl);
-            int loaded = 0;
-            char word_buf[64]; char intent_buf[32]; int32_t weight;
-            for (int ri = 0; ri < rows; ri++) {
-                if (tde_get_string(kw_tbl, ri, 0, word_buf,   sizeof(word_buf))   <= 0) continue;
-                if (tde_get_string(kw_tbl, ri, 1, intent_buf, sizeof(intent_buf)) <= 0) continue;
-                if (tde_get_int32 (kw_tbl, ri, 2, &weight) != TDE_OK)              continue;
-                ari_intent_t intent = ARI_INTENT_UNKNOWN;
-                if      (strcmp(intent_buf, "command")  == 0) intent = ARI_INTENT_COMMAND;
-                else if (strcmp(intent_buf, "question") == 0) intent = ARI_INTENT_QUESTION;
-                else if (strcmp(intent_buf, "clarify")  == 0) intent = ARI_INTENT_CLARIFY;
-                if (intent != ARI_INTENT_UNKNOWN &&
-                    ari_reasoning_add_keyword(e->reasoning, word_buf, intent, (int)weight) == 0)
-                    loaded++;
-            }
-            tde_close(kw_tbl);
-            ARI_LOG_I("core", "loaded %d domain intent keywords from reasoning.intent_keywords", loaded);
-        } else {
-            ARI_LOG_W("core", "reasoning.intent_keywords not found — domain intent keyword table empty; "
-                              "run intent_keywords_init to populate");
-        }
-    }
-#endif
 
     ari_planner_init(e->planner, cfg.max_output_chars);
     ari_generator_init(e->generator);
@@ -637,7 +677,7 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
     ARI_LOG_I("core",
               "engine ready — tharavu=%s sorpayir=%s vocab=%s ctx=%s "
               "kanippu=%s madhiporool=%s aarivaalan=%s sorporool=%s "
-              "health_coverage=%d/9",
+              "arivuporool=%s health_coverage=%d/10",
               ari_tharavu_is_ready(e->tharavu)        ? "ok" : "stub",
               ari_sorpayir_is_ready(e->sorpayir)      ? "ok" : "inactive",
               ari_vocab_is_ready(e->vocab)             ? "ok" : "degraded",
@@ -646,15 +686,18 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
               ari_mp_is_ready(e->madhiporool)          ? "ok" : "stub",
               ari_aav_is_ready(e->aarivaalan)          ? "ok" : "stub",
               ari_sp_is_ready(e->sorporool)            ? "ok" : "stub",
+              !cfg.avp_domain_graph                    ? "off"      :
+              e->avp_ready                             ? "ok"       : "degraded",
               1  /* ARIVULAR always counted */
-              + (e->desc_sorkuvai.magic  == ARI_CONTRACT_MAGIC ? 1 : 0)
-              + (e->desc_porool.magic    == ARI_CONTRACT_MAGIC ? 1 : 0)
+              + (e->desc_sorkuvai.magic    == ARI_CONTRACT_MAGIC ? 1 : 0)
+              + (e->desc_porool.magic      == ARI_CONTRACT_MAGIC ? 1 : 0)
               + (e->desc_madhiporool.magic == ARI_CONTRACT_MAGIC ? 1 : 0)
-              + (e->desc_aarivaalan.magic == ARI_CONTRACT_MAGIC ? 1 : 0)
-              + (e->desc_kannippu.magic  == ARI_CONTRACT_MAGIC ? 1 : 0)
-              + (e->desc_tharavu.magic   == ARI_CONTRACT_MAGIC ? 1 : 0)
-              + (e->desc_sorpayir.magic  == ARI_CONTRACT_MAGIC ? 1 : 0)
-              + (e->desc_sorporool.magic == ARI_CONTRACT_MAGIC ? 1 : 0));
+              + (e->desc_aarivaalan.magic  == ARI_CONTRACT_MAGIC ? 1 : 0)
+              + (e->desc_kannippu.magic    == ARI_CONTRACT_MAGIC ? 1 : 0)
+              + (e->desc_tharavu.magic     == ARI_CONTRACT_MAGIC ? 1 : 0)
+              + (e->desc_sorpayir.magic    == ARI_CONTRACT_MAGIC ? 1 : 0)
+              + (e->desc_sorporool.magic   == ARI_CONTRACT_MAGIC ? 1 : 0)
+              + (e->desc_arivuporool.magic == ARI_CONTRACT_MAGIC ? 1 : 0));
     return e;
 }
 
@@ -725,6 +768,12 @@ ARI_API void ARI_CALL arivular_destroy(arivular_engine_t *e) {
     if (e->sorporool) {
         ari_sp_cleanup(e->sorporool);
         ari_sp_destroy(e->sorporool);
+    }
+
+    /* ARIVUPOROOL: destroy after SORPOROOL; before THARAVU (holds vocab handle). */
+    if (e->arivuporool) {
+        ari_avp_cleanup(e->arivuporool);
+        ari_avp_destroy(e->arivuporool);
     }
 
     /* THARAVU last among external layers. */
@@ -879,14 +928,26 @@ ARI_API int ARI_CALL arivular_process(arivular_engine_t   *e,
                       kn_result.token_count, kn_result.dim);
     }
 
-    /* Lane B: POROOL receives the attention-weighted sequence vector when
-     * KANNIPPU ran, otherwise falls back to mean-pooled Sorkuvai vector. */
-    float *porool_query_vec = (kn_result.ok && kn_result.attended_sequence)
-                              ? kn_result.attended_sequence
-                              : (vocab_result.valid ? vocab_result.query_vector : NULL);
-    int    porool_query_dim = (kn_result.ok && kn_result.attended_sequence)
-                              ? kn_result.dim
-                              : (vocab_result.valid ? vocab_result.vector_dim : 0);
+    /* ── ARIVUPOROOL enrichment — domain knowledge injection ────────────── */
+    /* Runs after KANNIPPU lane-a (token_ids available), before POROOL step4. */
+    char avp_sexp[1024];
+    avp_sexp[0] = '\0';
+    if (e->avp_ready) {
+        ari_avp_enrich(e,
+                       vocab_result.token_ids,
+                       vocab_result.token_count,
+                       normalized,
+                       avp_sexp,
+                       sizeof(avp_sexp));
+    }
+
+    /* POROOL retrieval uses the plain SORKUVAI mean-pool vector (retrieval_vector)
+     * because ingested chunks are also embedded with plain SORKUVAI.
+     * KANNIPPU's attended_sequence is used for SORPOROOL/reasoning but NOT for
+     * chunk retrieval to avoid vector-space mismatch with stored embeddings. */
+    float *porool_query_vec = vocab_result.valid ? vocab_result.retrieval_vector : NULL;
+    int    porool_query_dim = vocab_result.valid ? vocab_result.vector_dim : 0;
+    /* kn_result is passed to ari_sp_process_session (SORPOROOL lane) below */
 
     ari_sched_step_begin(e->scheduler, &trace, ARI_STEP_CTX_RETRIEVE);
     ari_ctx_result_t ctx_result;
@@ -897,8 +958,26 @@ ARI_API int ARI_CALL arivular_process(arivular_engine_t   *e,
         .target    = e->config.context_target
                      ? e->config.context_target : ARI_DEFAULT_CTX_TARGET
     };
+    /* Prepend ARIVUPOROOL domain-knowledge enrichment to the POROOL query text
+     * when enrichment was produced.  The S-expression signals domain context
+     * to the keyword-based retrieval index without altering the query vector. */
+    const char *porool_query_text = normalized;
+    char *enriched_query = NULL;
+    if (avp_sexp[0] != '\0' && vocab_result.valid) {
+        size_t norm_len = strlen(normalized);
+        size_t sexp_len = strlen(avp_sexp);
+        enriched_query = (char *)ari_arena_alloc(e->session_arena,
+                                                  norm_len + sexp_len + 2);
+        if (enriched_query) {
+            memcpy(enriched_query, normalized, norm_len);
+            enriched_query[norm_len] = ' ';
+            memcpy(enriched_query + norm_len + 1, avp_sexp, sexp_len + 1);
+            porool_query_text = enriched_query;
+            ARI_LOG_D("arivuporool", "domain-knowledge sexp injected (%d bytes)", (int)sexp_len);
+        }
+    }
     /* Attention-weighted vector (Lane A) or mean-pooled fallback for POROOL. */
-    ari_ctx_query(e->context, normalized,
+    ari_ctx_query(e->context, porool_query_text,
                   porool_query_vec,
                   porool_query_dim,
                   &ctx_params, &ctx_result, e->session_arena);
@@ -1142,10 +1221,21 @@ ARI_API int ARI_CALL arivular_process(arivular_engine_t   *e,
                     sizeof(meta->intent) - 1);
             strncpy(meta->strategy, reason.strategy_label,
                     sizeof(meta->strategy) - 1);
-            meta->response_chars  = clar_n;
-            meta->total_us        = (long)trace.total_us;
+            meta->response_chars       = clar_n;
+            meta->total_us             = (long)trace.total_us;
             strncpy(meta->ambiguity_class, "intent_ambiguous",
                     sizeof(meta->ambiguity_class) - 1);
+            /* AR-04 FIX 2026-05-29 — fields absent from CLARIFY path */
+            meta->context_score        = ctx_result.top_score;
+            meta->context_chunks       = ctx_result.chunk_count;
+            meta->response_confidence  = reason.strategy_confidence;
+            meta->used_retrieval       = (ctx_result.chunk_count > 0) ? 1 : 0;
+            meta->sorporool_active     = sorporool_active;
+            if (sorporool_active && sp_result.session_id[0])
+                strncpy(meta->session_id, sp_result.session_id,
+                        sizeof(meta->session_id) - 1);
+            for (int i = 0; i < ARI_STEP_COUNT && i < 7; i++)
+                meta->step_us[i] = (long)trace.steps[i].duration_us;
         }
         ARI_LOG_D("core", "clarify response — %d bytes", clar_n);
         return clar_n;
@@ -1335,6 +1425,25 @@ ARI_API int ARI_CALL arivular_process(arivular_engine_t   *e,
         }
     }
 
+    /* Inject (domain-knowledge ...) into the plan sexp when ARIVUPOROOL enrichment ran. */
+    if (avp_sexp[0] != '\0' && gen_n > 0 && output_utf8) {
+        int avp_len = (int)strlen(avp_sexp);
+        if ((size_t)(gen_n + avp_len + 2) <= output_cap) {
+            char *last_paren = NULL;
+            for (int _i = gen_n - 1; _i >= 0; _i--) {
+                if (output_utf8[_i] == ')') { last_paren = &output_utf8[_i]; break; }
+            }
+            if (last_paren) {
+                size_t tail_len = (size_t)(gen_n - (int)(last_paren - output_utf8));
+                memmove(last_paren + avp_len + 1, last_paren, tail_len);
+                last_paren[0] = ' ';
+                memcpy(last_paren + 1, avp_sexp, (size_t)avp_len);
+                gen_n += avp_len + 1;
+                output_utf8[gen_n] = '\0';
+            }
+        }
+    }
+
     /* R45: wire MADHIPOROOL confidence evaluation after generation. */
     {
         ari_mp_conf_t mp_conf;
@@ -1349,7 +1458,8 @@ ARI_API int ARI_CALL arivular_process(arivular_engine_t   *e,
 
         /* Write confidence verdict back to SORPOROOL relationship rows. */
         if (sorporool_active && sp_result.session_id[0])
-            ari_mp_sp_writeback(e->madhiporool, sp_result.session_id, &mp_conf);
+            ari_mp_sp_writeback(e->madhiporool, sp_result.session_id, &mp_conf,
+                                e->sorporool_state_root);
     }
 
     /* Finalise trace. */
@@ -1410,6 +1520,666 @@ ARI_API int ARI_CALL arivular_process(arivular_engine_t   *e,
     return gen_n;
 }
 
+/* ── arivular_process_structured() helpers ───────────────────────────────── */
+
+/* Build a focused retrieval query: user_prompt + key terms from process_context. */
+static void ari_build_retrieval_query(const char *user_prompt,
+                                       const char *process_context,
+                                       char *out, int cap) {
+    int pos = 0;
+    if (user_prompt)
+        pos += snprintf(out + pos, (size_t)(cap - pos), "%s", user_prompt);
+    if (process_context && process_context[0] && pos < cap - 2) {
+        int take = (int)strlen(process_context);
+        if (take > 200) take = 200;
+        pos += snprintf(out + pos, (size_t)(cap - pos), " %.*s", take, process_context);
+    }
+    if (cap > 0) out[cap - 1] = '\0';
+}
+
+/* Build enriched SORPOROOL input from user_prompt + plan + previous_steps + doc_sexp. */
+static void ari_build_sorporool_input(const char *user_prompt,
+                                       const char *plan,
+                                       const char *previous_steps,
+                                       const char *doc_sexp,
+                                       char *out, int cap) {
+    int pos = 0;
+    if (user_prompt)
+        pos += snprintf(out + pos, (size_t)(cap - pos), "%s", user_prompt);
+    if (previous_steps && previous_steps[0])
+        pos += snprintf(out + pos, (size_t)(cap - pos), " %s", previous_steps);
+    if (plan && plan[0])
+        pos += snprintf(out + pos, (size_t)(cap - pos), " %s", plan);
+    if (doc_sexp && doc_sexp[0])
+        pos += snprintf(out + pos, (size_t)(cap - pos), " %s", doc_sexp);
+    if (cap > 0) out[cap - 1] = '\0';
+}
+
+#ifdef ARIVULAR_WITH_SLM
+/* Copy one (chunk ...) node into ctx_result. Returns 1 if added, 0 if not. */
+static int ari_ctx_add_chunk_node(slm_node_t *chunk, ari_ctx_result_t *ctx,
+                                   ari_arena_t *arena) {
+    if (!chunk || ctx->chunk_count >= ARI_CTX_MAX_CHUNKS) return 0;
+    const char *text_s  = slm_attr(chunk, "text");
+    double      score_d = slm_attr_f(chunk, "score", 0.5);
+    const char *src_s   = slm_attr(chunk, "source");
+    if (!text_s) return 0;
+    ari_ctx_chunk_t *c = &ctx->chunks[ctx->chunk_count];
+    memset(c, 0, sizeof(*c));
+    c->id    = (uint32_t)(ctx->chunk_count + 1);
+    c->score = (float)score_d;
+    size_t tl = strlen(text_s) + 1;
+    char *tb  = (char *)ari_arena_alloc(arena, tl);
+    if (tb) { memcpy(tb, text_s, tl); c->text = tb; }
+    if (src_s) {
+        size_t sl = strlen(src_s) + 1;
+        char *sb  = (char *)ari_arena_alloc(arena, sl);
+        if (sb) { memcpy(sb, src_s, sl); c->source = sb; }
+    }
+    if (c->score > ctx->top_score) ctx->top_score = c->score;
+    ctx->chunk_count++;
+    return 1;
+}
+
+/* Parse (chunk ...) nodes from rag_context S-expression; merge into ctx.
+ * Handles two formats:
+ *   A) root itself is (chunk ...): treat root as single chunk
+ *   B) root is a container: iterate children named "chunk"
+ * Returns number of external chunks added. */
+static int ari_ctx_merge_rag(const char *rag_sexp,
+                               ari_ctx_result_t *ctx,
+                               ari_arena_t *arena) {
+    if (!rag_sexp || !ctx || ctx->chunk_count >= ARI_CTX_MAX_CHUNKS) return 0;
+    slm_node_t *root = slm_parse(rag_sexp);
+    if (!root) return 0;
+    int added = 0;
+
+    /* Determine if root itself is a (chunk ...) node */
+    slm_node_t *head = slm_first_child(root);
+    int root_is_chunk = (head && slm_type(head) == SLM_SYMBOL &&
+                         strcmp(slm_value(head), "chunk") == 0);
+
+    if (root_is_chunk) {
+        /* Format A: root node IS the chunk */
+        added += ari_ctx_add_chunk_node(root, ctx, arena);
+    } else {
+        /* Format B: container — iterate children matching "chunk" */
+        slm_node_t *chunk = slm_find(root, "chunk");
+        while (chunk && ctx->chunk_count < ARI_CTX_MAX_CHUNKS) {
+            added += ari_ctx_add_chunk_node(chunk, ctx, arena);
+            chunk = slm_find_next(chunk, "chunk");
+        }
+    }
+
+    if (ctx->chunk_count > 0) ctx->valid = 1;
+    slm_free(root);
+    return added;
+}
+#endif /* ARIVULAR_WITH_SLM */
+
+/* ── arivular_process_structured() — structured multi-part input ─────────── */
+ARI_API int ARI_CALL arivular_process_structured(
+    arivular_engine_t    *e,
+    const char           *system_prompt,
+    const char           *user_prompt,
+    const char           *plan,
+    const char           *previous_steps,
+    const char           *process_context,
+    const char           *rag_context,
+    const char           *document_data,
+    int                   document_data_len,
+    char                 *output_buf,
+    int                   output_cap,
+    ari_response_meta_t  *meta)
+{
+    /* ── Guard checks ────────────────────────────────────────────────────── */
+    if (!e || !e->initialized) {
+        ari_set_last_error("engine not initialized");
+        return ARI_ERR_INIT;
+    }
+    if (!user_prompt || user_prompt[0] == '\0') {
+        ari_set_last_error("user_prompt is required");
+        return ARI_ERR_NO_USER_PROMPT;
+    }
+    if (!output_buf || output_cap <= 1) {
+        ari_set_last_error("invalid output buffer");
+        return ARI_ERR_CAPACITY;
+    }
+
+    /* ── Parameter length validation ─────────────────────────────────────── */
+    if (system_prompt  && (int)strlen(system_prompt)  > ARI_MAX_SYSTEM_PROMPT_LEN)  return ARI_ERR_INPUT;
+    if ((int)strlen(user_prompt) > ARI_MAX_USER_PROMPT_LEN)                          return ARI_ERR_INPUT;
+    if (plan           && (int)strlen(plan)           > ARI_MAX_PLAN_LEN)            return ARI_ERR_INPUT;
+    if (previous_steps && (int)strlen(previous_steps) > ARI_MAX_PREVIOUS_STEPS_LEN) return ARI_ERR_INPUT;
+    if (process_context&& (int)strlen(process_context)> ARI_MAX_PROCESS_CONTEXT_LEN)return ARI_ERR_INPUT;
+    if (rag_context    && (int)strlen(rag_context)    > ARI_MAX_RAG_CONTEXT_LEN)     return ARI_ERR_INPUT;
+    int doc_len = document_data_len > 0 ? document_data_len
+                  : (document_data ? (int)strlen(document_data) : 0);
+    if (doc_len > ARI_MAX_DOCUMENT_DATA_LEN) return ARI_ERR_INPUT;
+
+    output_buf[0] = '\0';
+    ari_arena_reset(e->session_arena);
+
+    /* ── Step 1.5: log system_prompt for intent governance ───────────────── */
+    if (system_prompt && system_prompt[0]) {
+        ARI_LOG_D("core", "structured: system_prompt (%d bytes) — intent governance active",
+                  (int)strlen(system_prompt));
+    }
+
+    /* SORPOROOL session result — initialised degraded (ok=0). */
+    ari_sp_session_result_t sp_result;
+    memset(&sp_result, 0, sizeof(sp_result));
+    int sorporool_active = 0;
+
+    ari_pipeline_trace_t trace;
+    ari_sched_begin(e->scheduler, &trace);
+
+    /* ── Step 1: Language Detection on user_prompt ───────────────────────── */
+    ari_sched_step_begin(e->scheduler, &trace, ARI_STEP_LANG_DETECT);
+    ari_lang_detection_t lang_det;
+    ari_lang_detect(user_prompt, -1, &lang_det);
+    ari_sched_step_end(e->scheduler, &trace, ARI_STEP_LANG_DETECT, 0,
+                       lang_det.primary.lang_code);
+    const char *lang_code = lang_det.primary.lang_code;
+
+    /* ── Step 2: Text Normalization on user_prompt ───────────────────────── */
+    ari_sched_step_begin(e->scheduler, &trace, ARI_STEP_TRANSFORM);
+    ari_transform_result_t tx_result;
+    ari_transform_apply(e->transform, user_prompt, -1,
+                        ARI_TRANSFORM_NORMALIZE, lang_code,
+                        &tx_result, e->session_arena);
+    const char *normalized = (tx_result.text && tx_result.text[0])
+                              ? tx_result.text : user_prompt;
+    ari_sched_step_end(e->scheduler, &trace, ARI_STEP_TRANSFORM, 0, NULL);
+
+    /* AD-W01: AARIVAALAN per-request normalization */
+    if (ari_aav_is_ready(e->aarivaalan)) {
+        char *aav_buf = (char *)ari_arena_alloc(e->session_arena,
+                                                 ARI_MAX_USER_PROMPT_LEN + 1);
+        if (aav_buf &&
+            ari_aav_normalize_text(e->aarivaalan, normalized,
+                                   aav_buf, ARI_MAX_USER_PROMPT_LEN + 1) == 0 &&
+            aav_buf[0] != '\0')
+            normalized = aav_buf;
+    }
+
+    /* ── Step 3: Vocabulary Processing on normalized user_prompt ────────── */
+    ari_sched_step_begin(e->scheduler, &trace, ARI_STEP_VOCAB_PROCESS);
+    ari_vocab_result_t vocab_result;
+    int vocab_rc = ari_vocab_process(e->vocab, normalized,
+                                     &vocab_result, e->session_arena);
+    ari_sched_step_end(e->scheduler, &trace, ARI_STEP_VOCAB_PROCESS,
+                       vocab_rc, vocab_result.valid ? "ok" : "degraded");
+
+    /* Dimension safety gate */
+    if (vocab_result.valid && vocab_result.vector_dim > 0 &&
+        e->desc_porool.magic == ARI_CONTRACT_MAGIC &&
+        e->desc_porool.vector_dimension > 0 &&
+        vocab_result.vector_dim != (int)e->desc_porool.vector_dimension) {
+        vocab_result.valid        = 0;
+        vocab_result.query_vector = NULL;
+        vocab_result.vector_dim   = 0;
+    }
+
+    /* Lane A: KANNIPPU encode user_prompt */
+    ari_kn_encode_result_t kn_result;
+    memset(&kn_result, 0, sizeof(kn_result));
+    if (vocab_result.valid && vocab_result.token_count > 0) {
+        ari_vocab_kn_encode(e->vocab,
+                             vocab_result.token_ids,
+                             vocab_result.token_count,
+                             e->session_arena,
+                             &kn_result);
+    }
+
+    /* ARIVUPOROOL enrichment */
+    char avp_sexp[1024];
+    avp_sexp[0] = '\0';
+    if (e->avp_ready) {
+        ari_avp_enrich(e,
+                       vocab_result.token_ids,
+                       vocab_result.token_count,
+                       normalized,
+                       avp_sexp,
+                       sizeof(avp_sexp));
+    }
+
+    /* POROOL uses plain SORKUVAI retrieval_vector */
+    float *porool_query_vec = vocab_result.valid ? vocab_result.retrieval_vector : NULL;
+    int    porool_query_dim = vocab_result.valid ? vocab_result.vector_dim : 0;
+
+    /* Build focused retrieval query: user_prompt + process_context keywords */
+    char retrieval_query[2048];
+    ari_build_retrieval_query(normalized, process_context,
+                               retrieval_query, (int)sizeof(retrieval_query));
+
+    /* ── Step 4: Context Retrieval ───────────────────────────────────────── */
+    ari_sched_step_begin(e->scheduler, &trace, ARI_STEP_CTX_RETRIEVE);
+    ari_ctx_result_t ctx_result;
+    ari_ctx_query_params_t ctx_params = {
+        .top_k     = e->config.ctx_top_k,
+        .max_chars = e->config.max_output_chars,
+        .min_score = e->config.ctx_min_score,
+        .target    = e->config.context_target
+                     ? e->config.context_target : ARI_DEFAULT_CTX_TARGET
+    };
+
+    /* ARIVUPOROOL enrichment prepend */
+    const char *porool_query_text = retrieval_query;
+    char *enriched_query = NULL;
+    if (avp_sexp[0] != '\0' && vocab_result.valid) {
+        size_t rq_len   = strlen(retrieval_query);
+        size_t sexp_len = strlen(avp_sexp);
+        enriched_query = (char *)ari_arena_alloc(e->session_arena,
+                                                  rq_len + sexp_len + 2);
+        if (enriched_query) {
+            memcpy(enriched_query, retrieval_query, rq_len);
+            enriched_query[rq_len] = ' ';
+            memcpy(enriched_query + rq_len + 1, avp_sexp, sexp_len + 1);
+            porool_query_text = enriched_query;
+        }
+    }
+
+    /* Always run internal POROOL (queries knowledge/ for domain patterns) */
+    ari_ctx_query(e->context, porool_query_text,
+                  porool_query_vec, porool_query_dim,
+                  &ctx_params, &ctx_result, e->session_arena);
+
+    /* If rag_context provided: parse external chunks and merge with internal results */
+    if (rag_context && rag_context[0]) {
+#ifdef ARIVULAR_WITH_SLM
+        int ext_added = ari_ctx_merge_rag(rag_context, &ctx_result, e->session_arena);
+        if (ext_added > 0)
+            ARI_LOG_I("core", "structured: merged %d external RAG chunks (total=%d)",
+                      ext_added, ctx_result.chunk_count);
+#else
+        ARI_LOG_W("core", "structured: rag_context provided but SLM not linked — skipped");
+#endif
+    }
+
+    ari_sched_step_end(e->scheduler, &trace, ARI_STEP_CTX_RETRIEVE, 0,
+                       ctx_result.valid ? "ok" : "degraded");
+
+    /* Context evidence quality check */
+    if (ctx_result.valid) {
+        ari_mp_report_t ev_report;
+        ari_mp_validate_context(e->madhiporool, &ctx_result,
+                                e->config.ctx_min_score, e->config.ctx_top_k,
+                                &ev_report);
+        if (ev_report.verdict >= ARI_MP_WARN)
+            ARI_LOG_D("core", "structured ctx evidence: %s", ev_report.reason);
+    }
+
+    /* ── document_data: parse via ari_sp_parse_doc for SORPOROOL ─────────── */
+    char doc_sexp_buf[2048];
+    doc_sexp_buf[0] = '\0';
+    if (document_data && doc_len > 0 && ari_sp_is_ready(e->sorporool)) {
+        ari_sp_parse_result_t parse_result;
+        int parse_rc = ari_sp_parse_doc(e->sorporool,
+                                         document_data, (size_t)doc_len,
+                                         doc_sexp_buf, sizeof(doc_sexp_buf),
+                                         &parse_result);
+        if (parse_rc == 0)
+            ARI_LOG_I("core", "structured: document parsed — type=%s nodes=%u",
+                      parse_result.doc_type_label, parse_result.node_count);
+        else {
+            ARI_LOG_W("core", "structured: ari_sp_parse_doc failed (%d): %s",
+                      parse_rc, parse_result.reason);
+            doc_sexp_buf[0] = '\0';
+        }
+    }
+
+    /* ── SORPOROOL — enriched input with plan + previous_steps + doc ─────── */
+    if (ari_sp_is_ready(e->sorporool)) {
+        char sp_input_buf[4096];
+        ari_build_sorporool_input(normalized, plan, previous_steps,
+                                   doc_sexp_buf[0] ? doc_sexp_buf : NULL,
+                                   sp_input_buf, (int)sizeof(sp_input_buf));
+        const char *session_id_str = e->config.session_id[0]
+                                     ? e->config.session_id : NULL;
+        sp_result = ari_sp_process_session(e, sp_input_buf, &kn_result,
+                                            &ctx_result, session_id_str);
+        sorporool_active = sp_result.ok;
+        if (!sp_result.ok)
+            ARI_LOG_W("core",
+                      "structured: SORPOROOL degraded (%d/%d/%d): %s",
+                      sp_result.stage_health[0],
+                      sp_result.stage_health[1],
+                      sp_result.stage_health[2],
+                      sp_result.cognitive_state.reason[0]
+                          ? sp_result.cognitive_state.reason : "unknown");
+    }
+
+    /* ── Step 5: Reasoning (user_prompt as primary signal) ───────────────── */
+    ari_sched_step_begin(e->scheduler, &trace, ARI_STEP_REASON);
+    ari_reasoning_result_t reason;
+    int reason_rc = ari_reasoning_analyze(e->reasoning, user_prompt,
+                                           lang_code, &ctx_result, &reason);
+    if (reason_rc != 0) {
+        ari_sched_step_end(e->scheduler, &trace, ARI_STEP_REASON,
+                           ARI_ERR_REASON, "failed");
+        ari_sched_end(e->scheduler, &trace);
+        ari_set_last_error("reasoning step failed");
+        return ARI_ERR_REASON;
+    }
+    ari_sched_step_end(e->scheduler, &trace, ARI_STEP_REASON, 0,
+                       reason.intent_label);
+
+    /* system_prompt governance bias: if provided, boost strategy confidence
+     * to reflect operator-level intent clarity */
+    if (system_prompt && system_prompt[0] && reason.strategy_confidence < 0.70f)
+        reason.strategy_confidence = 0.70f;
+
+    /* ── SORPOROOL cognitive state biases ────────────────────────────────── */
+    if (sorporool_active) {
+        const sp_cognitive_state_t *cs = &sp_result.cognitive_state;
+        if (cs->contradiction_count > 0 &&
+            e->config.policy.contradiction_strategy_weight > 0.0f) {
+            float penalty = (float)cs->contradiction_count
+                            * e->config.policy.contradiction_strategy_weight;
+            if (penalty > 0.5f) penalty = 0.5f;
+            reason.strategy_confidence -= penalty;
+            if (reason.strategy_confidence < 0.0f) reason.strategy_confidence = 0.0f;
+        }
+        if (cs->steps_blocked > 0 &&
+            e->config.policy.workflow_block_strategy_weight > 0.0f &&
+            reason.strategy != ARI_STRATEGY_ESCALATE) {
+            float w = e->config.policy.workflow_block_strategy_weight;
+            reason.strategy_confidence -= w * (float)cs->steps_blocked;
+            if (reason.strategy_confidence < 0.0f) reason.strategy_confidence = 0.0f;
+            if (reason.strategy_confidence < 0.40f)
+                reason.strategy = ARI_STRATEGY_CLARIFY;
+        }
+        if (cs->policy_violations >= (unsigned)e->config.policy.contradiction_escalate_threshold &&
+            reason.strategy != ARI_STRATEGY_ESCALATE)
+            reason.strategy = ARI_STRATEGY_ESCALATE;
+    }
+
+    /* ── Correction loop ─────────────────────────────────────────────────── */
+    {
+        ari_mp_budget_t mp_budget;
+        ari_mp_budget_init(&mp_budget, ARI_MAX_PROCESS_RETRIES);
+
+        if (reason.strategy == ARI_STRATEGY_ESCALATE &&
+            vocab_result.valid && vocab_result.token_count > 0 &&
+            e->config.ctx_min_score > 0.05f) {
+
+            ari_mp_report_t bounds_report;
+            int allow = ari_mp_enforce_bounds(e->madhiporool, &mp_budget,
+                                               ari_ctx_is_ready(e->context),
+                                               &bounds_report);
+            if (allow == 0) {
+                ari_mp_budget_consume(&mp_budget);
+                ari_ctx_query_params_t relaxed = ctx_params;
+                relaxed.min_score = e->config.ctx_min_score * 0.5f;
+                ari_ctx_result_t retry_ctx;
+                ari_ctx_query(e->context, retrieval_query,
+                              porool_query_vec, porool_query_dim,
+                              &relaxed, &retry_ctx, e->session_arena);
+                /* Merge rag_context into retry if present */
+                if (rag_context && rag_context[0]) {
+#ifdef ARIVULAR_WITH_SLM
+                    ari_ctx_merge_rag(rag_context, &retry_ctx, e->session_arena);
+#endif
+                }
+                ari_mp_report_t rec_report;
+                ari_mp_verdict_t rv = ari_mp_validate_recovery(
+                    e->madhiporool, &mp_budget,
+                    &ctx_result, &retry_ctx,
+                    relaxed.min_score, e->config.ctx_min_score,
+                    &rec_report);
+                if (rv != ARI_MP_REJECT) {
+                    if (retry_ctx.valid && retry_ctx.top_score > ctx_result.top_score) {
+                        ari_strategy_t prior = reason.strategy;
+                        ari_reasoning_result_t try_reason = reason;
+                        ari_reasoning_analyze(e->reasoning, user_prompt,
+                                              lang_code, &retry_ctx, &try_reason);
+                        {
+                            ari_plan_t try_plan;
+                            if (ari_planner_plan(e->planner, &try_reason,
+                                                  &retry_ctx, lang_code,
+                                                  &try_plan) == 0) {
+                                ari_mp_report_t pr;
+                                if (ari_mp_validate_plan(e->madhiporool, &try_plan,
+                                                          &retry_ctx, &pr) != ARI_MP_REJECT) {
+                                    ctx_result = retry_ctx;
+                                    reason     = try_reason;
+                                    if (reason.strategy != prior)
+                                        ARI_LOG_I("core",
+                                                  "structured correction: %s → %s",
+                                                  ari_strategy_name(prior),
+                                                  ari_strategy_name(reason.strategy));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /* ── CLARIFY path ────────────────────────────────────────────────────── */
+    if (reason.strategy == ARI_STRATEGY_CLARIFY) {
+        int clar_n = ari_generator_generate_clarify(e->generator, lang_code,
+                                                     output_buf, output_cap);
+        if (clar_n < 0) clar_n = 0;
+        ari_sched_end(e->scheduler, &trace);
+        e->total_requests++;
+        e->total_latency_us += (double)trace.total_us;
+        if (meta) {
+            memset(meta, 0, sizeof(*meta));
+            strncpy(meta->lang_code,  lang_det.primary.lang_code,  sizeof(meta->lang_code)  - 1);
+            strncpy(meta->script,     lang_det.primary.script_name, sizeof(meta->script)    - 1);
+            meta->lang_confidence = lang_det.primary.confidence;
+            strncpy(meta->intent,   reason.intent_label,  sizeof(meta->intent)   - 1);
+            strncpy(meta->strategy, reason.strategy_label, sizeof(meta->strategy) - 1);
+            meta->response_chars        = clar_n;
+            meta->total_us              = (long)trace.total_us;
+            meta->context_score         = ctx_result.top_score;
+            meta->context_chunks        = ctx_result.chunk_count;
+            meta->response_confidence   = reason.strategy_confidence;
+            meta->used_retrieval        = (ctx_result.chunk_count > 0) ? 1 : 0;
+            meta->sorporool_active      = sorporool_active;
+            strncpy(meta->ambiguity_class, "intent_ambiguous",
+                    sizeof(meta->ambiguity_class) - 1);
+            if (sorporool_active && sp_result.session_id[0])
+                strncpy(meta->session_id, sp_result.session_id,
+                        sizeof(meta->session_id) - 1);
+            for (int i = 0; i < ARI_STEP_COUNT && i < 7; i++)
+                meta->step_us[i] = (long)trace.steps[i].duration_us;
+        }
+        return clar_n;
+    }
+
+    /* ── Tool dispatch ───────────────────────────────────────────────────── */
+    if (reason.strategy == ARI_STRATEGY_ESCALATE && e->tool_registry.count > 0) {
+        char tool_out[ARI_DEFAULT_MAX_CHARS];
+        int  tool_n = ari_tool_dispatch(&e->tool_registry, normalized,
+                                         tool_out, (int)sizeof(tool_out));
+        if (tool_n > 0) {
+            int tool_approved = 1;
+            {
+                ari_plan_t tp; ari_mp_report_t tr;
+                if (ari_planner_plan(e->planner, &reason, &ctx_result, lang_code, &tp) == 0 &&
+                    ari_mp_validate_plan(e->madhiporool, &tp, &ctx_result, &tr) == ARI_MP_REJECT) {
+                    tool_approved = 0;
+                }
+            }
+            if (tool_approved) {
+                ari_mp_conf_t tool_conf;
+                ari_mp_evaluate_confidence(e->madhiporool, &reason, &ctx_result,
+                                            sorporool_active ? &sp_result.mp_evidence : NULL,
+                                            &tool_conf);
+                float tool_conf_val = tool_conf.total > 0.0f ? tool_conf.total : 0.55f;
+                int copy = (tool_n < output_cap - 1) ? tool_n : output_cap - 1;
+                memcpy(output_buf, tool_out, (size_t)copy);
+                output_buf[copy] = '\0';
+                ari_sched_end(e->scheduler, &trace);
+                e->total_requests++;
+                e->total_latency_us += (double)trace.total_us;
+                if (meta) {
+                    memset(meta, 0, sizeof(*meta));
+                    strncpy(meta->lang_code, lang_det.primary.lang_code, sizeof(meta->lang_code)-1);
+                    strncpy(meta->script,    lang_det.primary.script_name, sizeof(meta->script)-1);
+                    meta->lang_confidence    = lang_det.primary.confidence;
+                    strncpy(meta->intent,    reason.intent_label,  sizeof(meta->intent)-1);
+                    strncpy(meta->strategy,  "tool",               sizeof(meta->strategy)-1);
+                    meta->context_score      = ctx_result.top_score;
+                    meta->context_chunks     = ctx_result.chunk_count;
+                    meta->response_confidence= tool_conf_val;
+                    meta->response_chars     = copy;
+                    meta->via_tool_dispatch  = 1;
+                    meta->total_us           = (long)trace.total_us;
+                    meta->sorporool_active   = sorporool_active;
+                    if (sorporool_active && sp_result.session_id[0])
+                        strncpy(meta->session_id, sp_result.session_id,
+                                sizeof(meta->session_id)-1);
+                }
+                return copy;
+            }
+        }
+    }
+
+    /* ── Step 6: Planning ────────────────────────────────────────────────── */
+    ari_sched_step_begin(e->scheduler, &trace, ARI_STEP_PLAN);
+    ari_plan_t plan_result;
+    int plan_rc = ari_planner_plan(e->planner, &reason, &ctx_result,
+                                    lang_code, &plan_result);
+    if (plan_rc != 0) {
+        ari_sched_step_end(e->scheduler, &trace, ARI_STEP_PLAN,
+                           ARI_ERR_REASON, "failed");
+        ari_sched_end(e->scheduler, &trace);
+        ari_set_last_error("planning step failed");
+        return ARI_ERR_REASON;
+    }
+    ari_sched_step_end(e->scheduler, &trace, ARI_STEP_PLAN, 0,
+                       ari_response_mode_name(plan_result.mode));
+    {
+        ari_mp_report_t pr;
+        if (ari_mp_validate_plan(e->madhiporool, &plan_result, &ctx_result, &pr) == ARI_MP_REJECT)
+            plan_result.mode = ARI_RESPONSE_ERROR;
+    }
+
+    /* ── Step 7: Response Generation ─────────────────────────────────────── */
+    ari_sched_step_begin(e->scheduler, &trace, ARI_STEP_GENERATE);
+    ari_gen_stats_t gen_stats;
+    int gen_n = ari_generator_generate(e->generator, user_prompt,
+                                        &plan_result, &reason, &ctx_result,
+                                        output_buf, output_cap, &gen_stats);
+    if (gen_n < 0) {
+        ari_sched_step_end(e->scheduler, &trace, ARI_STEP_GENERATE,
+                           ARI_ERR_GENERATE, "failed");
+        ari_sched_end(e->scheduler, &trace);
+        ari_set_last_error("generation step failed");
+        return ARI_ERR_GENERATE;
+    }
+    ari_sched_step_end(e->scheduler, &trace, ARI_STEP_GENERATE, 0, NULL);
+
+    /* Inject (cognitive_state ...) into output */
+    if (sorporool_active && gen_n > 0 && output_buf) {
+        const sp_cognitive_state_t *cs = &sp_result.cognitive_state;
+        char cog_node[384];
+        int  cog_len = snprintf(cog_node, sizeof(cog_node),
+            " (cognitive_state (session \"%s\") (contradictions %u)"
+            " (steps_blocked %u) (policy_violations %u) (step_sequence %lld))",
+            cs->session_id[0] ? cs->session_id : sp_result.session_id,
+            cs->contradiction_count, cs->steps_blocked,
+            cs->policy_violations, (long long)cs->step_sequence);
+        if (cog_len > 0 && (size_t)(gen_n + cog_len + 1) <= (size_t)output_cap) {
+            char *lp = NULL;
+            for (int _i = gen_n - 1; _i >= 0; _i--)
+                if (output_buf[_i] == ')') { lp = &output_buf[_i]; break; }
+            if (lp) {
+                size_t tail = (size_t)(gen_n - (int)(lp - output_buf));
+                memmove(lp + cog_len, lp, tail);
+                memcpy(lp, cog_node, (size_t)cog_len);
+                gen_n += cog_len;
+                output_buf[gen_n] = '\0';
+            }
+        }
+    }
+
+    /* Inject (domain-knowledge ...) when ARIVUPOROOL enrichment ran */
+    if (avp_sexp[0] != '\0' && gen_n > 0 && output_buf) {
+        int avp_len = (int)strlen(avp_sexp);
+        if ((size_t)(gen_n + avp_len + 2) <= (size_t)output_cap) {
+            char *lp = NULL;
+            for (int _i = gen_n - 1; _i >= 0; _i--)
+                if (output_buf[_i] == ')') { lp = &output_buf[_i]; break; }
+            if (lp) {
+                size_t tail = (size_t)(gen_n - (int)(lp - output_buf));
+                memmove(lp + avp_len + 1, lp, tail);
+                lp[0] = ' ';
+                memcpy(lp + 1, avp_sexp, (size_t)avp_len);
+                gen_n += avp_len + 1;
+                output_buf[gen_n] = '\0';
+            }
+        }
+    }
+
+    /* R45: confidence evaluation */
+    {
+        ari_mp_conf_t mp_conf;
+        ari_mp_evaluate_confidence(e->madhiporool, &reason, &ctx_result,
+                                    sorporool_active ? &sp_result.mp_evidence : NULL,
+                                    &mp_conf);
+        if (mp_conf.total > 0.0f)
+            gen_stats.response_confidence = mp_conf.total;
+        if (sorporool_active && sp_result.session_id[0])
+            ari_mp_sp_writeback(e->madhiporool, sp_result.session_id, &mp_conf,
+                                e->sorporool_state_root);
+    }
+
+    ari_sched_end(e->scheduler, &trace);
+
+    /* Session history */
+    {
+        ari_session_entry_t *h = &e->session_history[e->session_history_head];
+        strncpy(h->query,    user_prompt,           sizeof(h->query)    - 1);
+        strncpy(h->intent,   reason.intent_label,   sizeof(h->intent)   - 1);
+        strncpy(h->strategy, reason.strategy_label, sizeof(h->strategy) - 1);
+        h->query   [sizeof(h->query)    - 1] = '\0';
+        h->intent  [sizeof(h->intent)   - 1] = '\0';
+        h->strategy[sizeof(h->strategy) - 1] = '\0';
+        h->top_score  = ctx_result.top_score;
+        h->latency_us = (long)trace.total_us;
+        e->session_history_head = (e->session_history_head + 1)
+                                  % ARI_SESSION_HISTORY_DEPTH;
+        if (e->session_history_count < ARI_SESSION_HISTORY_DEPTH)
+            e->session_history_count++;
+    }
+
+    e->total_requests++;
+    e->total_latency_us += (double)trace.total_us;
+
+    if (meta) {
+        memset(meta, 0, sizeof(*meta));
+        strncpy(meta->lang_code, lang_det.primary.lang_code,  sizeof(meta->lang_code)  - 1);
+        strncpy(meta->script,    lang_det.primary.script_name, sizeof(meta->script)    - 1);
+        meta->lang_confidence     = lang_det.primary.confidence;
+        strncpy(meta->intent,   reason.intent_label,   sizeof(meta->intent)   - 1);
+        strncpy(meta->strategy, reason.strategy_label, sizeof(meta->strategy) - 1);
+        meta->context_score       = ctx_result.top_score;
+        meta->context_chunks      = ctx_result.chunk_count;
+        meta->response_confidence = gen_stats.response_confidence;
+        meta->response_chars      = gen_stats.chars_written;
+        meta->used_retrieval      = gen_stats.used_context;
+        meta->total_us            = (long)trace.total_us;
+        meta->sorporool_active    = sorporool_active;
+        if (sorporool_active && sp_result.session_id[0])
+            strncpy(meta->session_id, sp_result.session_id,
+                    sizeof(meta->session_id) - 1);
+        for (int i = 0; i < ARI_STEP_COUNT && i < 7; i++)
+            meta->step_us[i] = (long)trace.steps[i].duration_us;
+    }
+
+    ARI_LOG_D("core",
+              "structured done req=%ld user_prompt=%d chars intent=%s conf=%.3f",
+              e->total_requests, (int)strlen(user_prompt),
+              reason.intent_label, gen_stats.response_confidence);
+    return gen_n;
+}
+
 /* ── Diagnostics ─────────────────────────────────────────────────────────── */
 ARI_API void ARI_CALL arivular_get_stats(arivular_engine_t *e,
                                           long  *total_req,
@@ -1431,11 +2201,24 @@ ARI_API int ARI_CALL arivular_register_tool(arivular_engine_t *e,
                              (ari_tool_fn)fn, userdata, description);
 }
 
+ARI_API int ARI_CALL arivular_init_embedding(const char *vocab_logical_name) {
+    if (!vocab_logical_name || !vocab_logical_name[0])
+        vocab_logical_name = ARI_DEFAULT_VOCAB_NAME;
+    ari_vocab_coord_t *vc = ari_vocab_create();
+    if (!vc) return ARI_ERR_VOCAB;
+    int rc = ari_vocab_init(vc, vocab_logical_name, NULL);
+    /* Destroy the coordinator struct only — do NOT call ari_vocab_cleanup(),
+     * which would call ve_cleanup() and reset SORKUVAI's global state.
+     * SORKUVAI must remain initialised so the caller can use porool_ingest. */
+    ari_vocab_destroy(vc);
+    return (rc == 0) ? ARI_OK : ARI_ERR_VOCAB;
+}
+
 ARI_API int ARI_CALL arivular_health_check(arivular_engine_t *e,
                                             char *report_buf,
                                             int   report_cap) {
-    /* Array sized for all 9 subsystems (8→9 expansion: +SORPOROOL). */
-    const ari_module_descriptor_t *descs[9];
+    /* Array sized for all 10 subsystems (+ARIVUPOROOL). */
+    const ari_module_descriptor_t *descs[10];
     int dcount = 0;
     ari_valid_result_t vrc;
 
@@ -1460,8 +2243,10 @@ ARI_API int ARI_CALL arivular_health_check(arivular_engine_t *e,
         descs[dcount++] = &e->desc_tharavu;
     if (e->desc_sorpayir.magic   == ARI_CONTRACT_MAGIC)
         descs[dcount++] = &e->desc_sorpayir;
-    if (e->desc_sorporool.magic  == ARI_CONTRACT_MAGIC)
+    if (e->desc_sorporool.magic   == ARI_CONTRACT_MAGIC)
         descs[dcount++] = &e->desc_sorporool;
+    if (e->desc_arivuporool.magic == ARI_CONTRACT_MAGIC)
+        descs[dcount++] = &e->desc_arivuporool;
 
     /* R11: Verify descriptor CRC32 at health-check time.  A descriptor that
      * was valid at init but is now corrupt must be reported as DEGRADED. */
@@ -1501,6 +2286,21 @@ ARI_API int ARI_CALL arivular_health_check(arivular_engine_t *e,
     }
 
     vrc = ari_obs_health_check(e->obs, descs, dcount, report_buf, report_cap);
+
+    /* Append arivuporool=ok|off|degraded to the health report. */
+    if (report_buf && report_cap > 0) {
+        const char *avp_status =
+            !e->config.avp_domain_graph ? "arivuporool=off" :
+            e->avp_ready               ? "arivuporool=ok"  :
+                                         "arivuporool=degraded";
+        int cur = (int)strnlen(report_buf, (size_t)(report_cap - 1));
+        int rem = report_cap - cur - 1;
+        if (rem > 1) {
+            report_buf[cur] = ' ';
+            strncpy(report_buf + cur + 1, avp_status, (size_t)(rem - 1));
+            report_buf[report_cap - 1] = '\0';
+        }
+    }
 
     /* R7: confirm the concurrent-create guard is active. */
 #ifdef _WIN32

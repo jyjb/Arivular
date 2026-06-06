@@ -27,6 +27,7 @@
 #include "include/madhiporool_coordinator.h"
 #include "include/aarivaalan_coordinator.h"
 #include "include/sorporool_coordinator.h"
+#include "include/arivuporool_coordinator.h"
 
 /* ── Capacity constants ──────────────────────────────────────────────────── */
 #define ARI_SESSION_ARENA_SIZE   (256 * 1024)   /* 256 KB per request         */
@@ -90,6 +91,12 @@ struct arivular_engine {
     /* ── SORPOROOL document cognition ──────────────────────────────────── */
     ari_sp_coord_t          *sorporool;      /* document parsing + S-expression */
 
+    /* ── ARIVUPOROOL domain knowledge graph ─────────────────────────────── */
+    ari_avp_coord_t         *arivuporool;    /* domain concept + relation graph  */
+    int                      avp_ready;     /* 1 = ready; 0 = off/degraded      */
+    char                     avp_graph_root[128]; /* logical name from ocfg (graphs.knowledge) */
+    char                     sorporool_state_root[128]; /* SORPOROOL log dir, not under knowledge/ */
+
     /* ── Runtime contract subsystem ─────────────────────────────────────── */
     ari_gen_registry_t     *gen_registry;    /* module generation counters     */
     ari_obs_ctx_t          *obs;             /* lifecycle event ring           */
@@ -105,6 +112,7 @@ struct arivular_engine {
     ari_module_descriptor_t desc_tharavu;     /* THARAVU storage layer         */
     ari_module_descriptor_t desc_sorpayir;    /* SORPAYIR vocabulary training  */
     ari_module_descriptor_t desc_sorporool;   /* SORPOROOL document cognition  */
+    ari_module_descriptor_t desc_arivuporool; /* ARIVUPOROOL knowledge graph   */
 };
 
 /* Per-call last-error string (global static — single-threaded use only).

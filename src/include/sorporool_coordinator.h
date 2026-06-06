@@ -7,10 +7,9 @@
  *
  * Wiring points in cognitive_core.c:
  *   init    : ari_sp_create() + ari_sp_init()
- *             Passes tharavu_ini_path (signals THARAVU is pre-configured by
- *             host) and context_ini_path (porool.ini) from engine config.
- *             Both may be NULL — SORPOROOL degrades gracefully without
- *             its subsystem dependencies.
+ *             THARAVU is pre-configured by caller (ocfg_path pattern);
+ *             both path params are NULL — SORPOROOL degrades gracefully
+ *             without its subsystem dependencies.
  *   destroy : ari_sp_cleanup() + ari_sp_destroy()
  *
  * Per-request integration (main conversational path):
@@ -145,14 +144,21 @@ ARI_API void            ari_sp_destroy(ari_sp_coord_t *sc);
 /*
  * Initialise the SORPOROOL context.
  *
- *   tharavu_ini_path : path to tharavu.ini (NULL → THARAVU disabled inside SORPOROOL)
- *   porool_ini_path  : path to porool.ini  (NULL → POROOL pattern matching disabled)
+ *   tharavu_ini_path : deprecated — pass NULL; THARAVU pre-configured by caller
+ *   porool_ini_path  : deprecated — pass NULL; THARAVU pre-configured by caller
+ *   state_root       : directory for SORPOROOL cognitive state tables
+ *                      (entities, relationships, workflow_state, etc.).
+ *                      Pass NULL or "" to use THARAVU's base_path (wrong —
+ *                      pollutes knowledge/).  Arivular passes
+ *                      engine->config.sorporool_state_root here.
  *
  * Returns 0 on success; -1 if SORPOROOL is unavailable (stub mode) or init fails.
  */
 ARI_API int  ari_sp_init   (ari_sp_coord_t *sc,
                              const char     *tharavu_ini_path,
-                             const char     *porool_ini_path);
+                             const char     *porool_ini_path,
+                             const char     *state_root,
+                             const char     *porool_phrasing_root);
 ARI_API void ari_sp_cleanup(ari_sp_coord_t *sc);
 
 /*

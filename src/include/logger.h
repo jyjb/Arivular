@@ -14,6 +14,20 @@
 
 #include <stdarg.h>
 
+/* ARI_API for public symbols — defined here so logger.h is self-contained
+   when included without arivular.h first. */
+#ifndef ARI_API
+#  ifdef _WIN32
+#    ifdef ARIVULAR_BUILD_DLL
+#      define ARI_API __declspec(dllexport)
+#    else
+#      define ARI_API __declspec(dllimport)
+#    endif
+#  else
+#    define ARI_API __attribute__((visibility("default")))
+#  endif
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -57,11 +71,11 @@ typedef struct {
 } ari_log_entry_t;
 
 /* Copy up to max_entries recent entries into buf; returns actual count. */
-int  ari_log_ring_read (ari_log_entry_t *buf, int max_entries);
-void ari_log_ring_clear(void);
+ARI_API int          ari_log_ring_read (ari_log_entry_t *buf, int max_entries);
+ARI_API void         ari_log_ring_clear(void);
 
 /* Map level to short string ("ERROR", "WARN", etc.) */
-const char *ari_log_level_str(ari_log_level_t level);
+ARI_API const char  *ari_log_level_str (ari_log_level_t level);
 
 #ifdef __cplusplus
 }

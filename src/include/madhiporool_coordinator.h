@@ -139,7 +139,8 @@ ARI_API void ari_mp_evaluate_confidence(
  */
 ARI_API void ari_mp_sp_writeback(ari_madhiporool_coord_t *mc,
                                   const char              *session_id,
-                                  const ari_mp_conf_t     *conf);
+                                  const ari_mp_conf_t     *conf,
+                                  const char              *sp_state_root);
 
 /* ── Context evidence validation ─────────────────────────────────────────── */
 

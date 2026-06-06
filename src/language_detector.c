@@ -240,3 +240,27 @@ ari_script_t ari_lang_detect_script(const char *utf8, int len) {
     if (ari_lang_detect(utf8, len, &det) != 0) return ARI_SCRIPT_UNKNOWN;
     return det.primary.script;
 }
+
+const char *ari_lang_vocab_suffix(const char *lang_code) {
+    if (!lang_code) return "english";
+    if (lang_code[0]=='t' && lang_code[1]=='a') return "tamil";
+    if (lang_code[0]=='f' && lang_code[1]=='r') return "french";
+    if (lang_code[0]=='d' && lang_code[1]=='e') return "german";
+    if (lang_code[0]=='a' && lang_code[1]=='r') return "arabic";
+    if (lang_code[0]=='r' && lang_code[1]=='u') return "russian";
+    if (lang_code[0]=='z' && lang_code[1]=='h') return "chinese";
+    if (lang_code[0]=='k' && lang_code[1]=='o') return "korean";
+    if (lang_code[0]=='h' && lang_code[1]=='i') return "hindi";
+    if (lang_code[0]=='h' && lang_code[1]=='e') return "hebrew";
+    if (lang_code[0]=='e' && lang_code[1]=='l') return "greek";
+    if (lang_code[0]=='t' && lang_code[1]=='h') return "thai";
+    if (lang_code[0]=='k' && lang_code[1]=='a') return "georgian";
+    if (lang_code[0]=='t' && lang_code[1]=='e') return "telugu";
+    if (lang_code[0]=='k' && lang_code[1]=='n') return "kannada";
+    if (lang_code[0]=='m' && lang_code[1]=='l') return "malayalam";
+    if (lang_code[0]=='b' && lang_code[1]=='n') return "bengali";
+    if (lang_code[0]=='e' && lang_code[1]=='s') return "spanish";
+    if (lang_code[0]=='p' && lang_code[1]=='t') return "portuguese";
+    if (lang_code[0]=='i' && lang_code[1]=='t') return "italian";
+    return "english";
+}

@@ -78,11 +78,17 @@ ARI_API void             ari_ctx_destroy(ari_ctx_coord_t *cc);
 
 /*
  * Initialize Porool.
- *   config_path : path to porool.ini; NULL → Porool uses its built-in search
+ *   config_path   : path to porool.ocfg; NULL → THARAVU pre-configured by caller
+ *   segment_name  : named sub-section to load (e.g. "knowledge"); NULL → root section
+ *   phrasing_root : directory for phrasing tables (query_prefixes.odat,
+ *                   chunk_markers.odat).  NULL or "" → old behaviour (resolves
+ *                   under THARAVU's g_base_path, which pollutes knowledge/).
+ *                   Pass e.g. "./arivular_log/porool" from ari_config_t.
  * Returns 0 on success.  On failure the coordinator operates in degraded
  * mode: ari_ctx_query() returns an empty result with valid=0.
  */
-ARI_API int ari_ctx_init(ari_ctx_coord_t *cc, const char *config_path);
+ARI_API int ari_ctx_init(ari_ctx_coord_t *cc, const char *config_path,
+                          const char *segment_name, const char *phrasing_root);
 
 /* Set default query parameters applied when caller passes NULL params. */
 ARI_API void ari_ctx_set_defaults(ari_ctx_coord_t *cc, const ari_ctx_query_params_t *params);

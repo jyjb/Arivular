@@ -1,6 +1,7 @@
 # ── Build output — gitignored entirely; never commit ─────────────────────
 build/
 archives/
+.claude/
 
 # Legacy build directories (Makefile fallback names)
 build_*/

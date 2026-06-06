@@ -9,6 +9,15 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
+# MinGW ld BFD assertion workaround: cmake's default shared library link rule
+# uses --whole-archive on the intermediate objects.a, which triggers ld exit 5
+# on this toolchain. Override to link objects directly without --whole-archive.
+if(WIN32 AND NOT MSVC)
+    set(CMAKE_C_CREATE_SHARED_LIBRARY
+        "<CMAKE_C_COMPILER> <LANGUAGE_COMPILE_FLAGS> <CMAKE_SHARED_LIBRARY_CREATE_C_FLAGS> <LINK_FLAGS> -o <TARGET> -Wl,--out-implib,<TARGET_IMPLIB> -Wl,--major-image-version,0,--minor-image-version,0 <OBJECTS> <LINK_LIBRARIES>"
+    )
+endif()
+
 # ── Build options ─────────────────────────────────────────────────────────
 option(ARIVULAR_WITH_SORPAYIR "Link against SORPAYIR.dll vocabulary manager" OFF)
 option(ARIVULAR_WITH_THARAVU  "Link against THARAVU.dll data layer"          OFF)
@@ -17,9 +26,11 @@ option(ARIVULAR_WITH_POROOL   "Link against Porool.dll context retrieval"    OFF
 option(ARIVULAR_WITH_KANIPPU      "Link against KANNIPPU.dll sequence encoder"    OFF)
 option(ARIVULAR_WITH_MADHIPOROOL  "Link against MADHIPOROOL.dll validation cortex" OFF)
 option(ARIVULAR_WITH_AARIVAALAN  "Link against AARIVAALAN.dll semantic enrichment" OFF)
-option(ARIVULAR_WITH_SORPOROOL   "Link against SORPOROOL.dll document cognition"   OFF)
-option(ARIVULAR_BUILD_TESTS       "Build the test executables"                     ON)
-option(ARIVULAR_BUILD_DEMO    "Build the demo executables"                   ON)
+option(ARIVULAR_WITH_SORPOROOL     "Link against SORPOROOL.dll document cognition"   OFF)
+option(ARIVULAR_WITH_ARIVUPOROOL   "Enable ARIVUPOROOL domain knowledge enrichment"  OFF)
+option(ARIVULAR_WITH_SLM           "Link against SLispManager.dll for .ocfg loading" OFF)
+option(ARIVULAR_BUILD_TESTS        "Build the test executables"                      ON)
+option(ARIVULAR_BUILD_DEMO    "Build the demo executables"                   OFF)
 option(ARIVULAR_BUILD_SHARED  "Build Arivular as a shared library (DLL/so)" ON)
 
 # ── Dependency search roots ───────────────────────────────────────────────
@@ -35,8 +46,8 @@ set(SORPOROOL_DIR    "${CMAKE_CURRENT_SOURCE_DIR}/../SORPOROOL"    CACHE PATH "S
 # ── Imported target: SORPAYIR ─────────────────────────────────────────────
 if(ARIVULAR_WITH_SORPAYIR)
     if(WIN32)
-        set(_SP_IMPLIB "${SORPAYIR_DIR}/build/libsorpayir.a")
-        set(_SP_DLL    "${SORPAYIR_DIR}/build/sorpayir.dll")
+        set(_SP_IMPLIB "${SORPAYIR_DIR}/build/libsorpayir_shared.dll.a")
+        set(_SP_DLL    "${SORPAYIR_DIR}/build/libsorpayir_shared.dll")
     else()
         set(_SP_IMPLIB "${SORPAYIR_DIR}/build/libsorpayir.so")
         set(_SP_DLL    "${SORPAYIR_DIR}/build/libsorpayir.so")
@@ -59,8 +70,8 @@ endif()
 # ── Imported target: Tharavu ──────────────────────────────────────────────
 if(ARIVULAR_WITH_THARAVU)
     if(WIN32)
-        set(_TH_IMPLIB "${THARAVU_DIR}/build/libtharavu_dll.a")
-        set(_TH_DLL    "${THARAVU_DIR}/build/tharavu.dll")
+        set(_TH_IMPLIB "${THARAVU_DIR}/build/libtharavu.dll.a")
+        set(_TH_DLL    "${THARAVU_DIR}/build/libtharavu.dll")
     else()
         set(_TH_IMPLIB "${THARAVU_DIR}/build/libtharavu.so")
         set(_TH_DLL    "${THARAVU_DIR}/build/libtharavu.so")
@@ -83,7 +94,7 @@ endif()
 # ── Imported target: Sorkuvai ─────────────────────────────────────────────
 if(ARIVULAR_WITH_SORKUVAI)
     if(WIN32)
-        set(_SK_IMPLIB "${SORKUVAI_DIR}/build/libsorkuvai_dll.a")
+        set(_SK_IMPLIB "${SORKUVAI_DIR}/build/libsorkuvai.dll.a")
         set(_SK_DLL    "${SORKUVAI_DIR}/build/sorkuvai.dll")
     else()
         set(_SK_IMPLIB "${SORKUVAI_DIR}/build/libsorkuvai.so")
@@ -107,8 +118,8 @@ endif()
 # ── Imported target: Porool ───────────────────────────────────────────────
 if(ARIVULAR_WITH_POROOL)
     if(WIN32)
-        set(_PR_IMPLIB "${POROOL_DIR}/build/libporool.a")
-        set(_PR_DLL    "${POROOL_DIR}/build/porool.dll")
+        set(_PR_IMPLIB "${POROOL_DIR}/build/libporool.dll.a")
+        set(_PR_DLL    "${POROOL_DIR}/build/libporool.dll")
     else()
         set(_PR_IMPLIB "${POROOL_DIR}/build/libporool.so")
         set(_PR_DLL    "${POROOL_DIR}/build/libporool.so")
@@ -230,6 +241,55 @@ if(ARIVULAR_WITH_SORPOROOL)
     endif()
 endif()
 
+# ── Imported target: ARIVUPOROOL ─────────────────────────────────────────
+if(ARIVULAR_WITH_ARIVUPOROOL)
+    set(ARIVUPOROOL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ARIVUPOROOL" CACHE PATH "ARIVUPOROOL repo root")
+    if(WIN32)
+        set(_AVP_IMPLIB "${ARIVUPOROOL_DIR}/build/libarivuporool.dll.a")
+        set(_AVP_DLL    "${ARIVUPOROOL_DIR}/build/arivuporool.dll")
+    else()
+        set(_AVP_IMPLIB "${ARIVUPOROOL_DIR}/build/libarivuporool.so")
+        set(_AVP_DLL    "${ARIVUPOROOL_DIR}/build/libarivuporool.so")
+    endif()
+
+    if(NOT EXISTS "${_AVP_IMPLIB}")
+        message(WARNING "ARIVUPOROOL library not found at ${_AVP_IMPLIB}. Disabling ARIVULAR_WITH_ARIVUPOROOL.")
+        set(ARIVULAR_WITH_ARIVUPOROOL OFF)
+    else()
+        add_library(arivuporool_imp SHARED IMPORTED)
+        set_target_properties(arivuporool_imp PROPERTIES
+            IMPORTED_IMPLIB               "${_AVP_IMPLIB}"
+            IMPORTED_LOCATION             "${_AVP_DLL}"
+            INTERFACE_INCLUDE_DIRECTORIES "${ARIVUPOROOL_DIR}/src/include"
+        )
+        message(STATUS "ARIVUPOROOL found: ${_AVP_IMPLIB}")
+    endif()
+endif()
+
+# ── Imported target: SLispManager ────────────────────────────────────────
+if(ARIVULAR_WITH_SLM)
+    if(WIN32)
+        set(_SLM_IMPLIB "${SLM_DIR}/build/libslispmanager.dll.a")
+        set(_SLM_DLL    "${SLM_DIR}/build/slispmanager.dll")
+    else()
+        set(_SLM_IMPLIB "${SLM_DIR}/build/libslispmanager.so")
+        set(_SLM_DLL    "${SLM_DIR}/build/libslispmanager.so")
+    endif()
+
+    if(NOT EXISTS "${_SLM_IMPLIB}")
+        message(WARNING "SLispManager library not found at ${_SLM_IMPLIB}. Disabling ARIVULAR_WITH_SLM.")
+        set(ARIVULAR_WITH_SLM OFF)
+    else()
+        add_library(slispmanager SHARED IMPORTED)
+        set_target_properties(slispmanager PROPERTIES
+            IMPORTED_IMPLIB               "${_SLM_IMPLIB}"
+            IMPORTED_LOCATION             "${_SLM_DLL}"
+            INTERFACE_INCLUDE_DIRECTORIES "${SLM_DIR}/src/include"
+        )
+        message(STATUS "SLispManager found: ${_SLM_IMPLIB}")
+    endif()
+endif()
+
 # ── Arivular library sources ──────────────────────────────────────────────
 set(ARI_SOURCES
     src/cognitive_core.c
@@ -251,20 +311,35 @@ set(ARI_SOURCES
     src/madhiporool_coordinator.c
     src/aarivaalan_coordinator.c
     src/sorporool_coordinator.c
+    src/arivuporool_coordinator.c
 )
 
 # ── Library target ────────────────────────────────────────────────────────
+# Use an OBJECT library to avoid cmake bundling .obj files into an intermediate
+# objects.a archive. Direct linking of .obj files avoids a MinGW ld BFD
+# assertion triggered by --whole-archive on this toolchain.
+add_library(arivular_objs OBJECT ${ARI_SOURCES})
+
 if(ARIVULAR_BUILD_SHARED)
-    add_library(arivular SHARED ${ARI_SOURCES})
+    add_library(arivular SHARED $<TARGET_OBJECTS:arivular_objs>)
 else()
-    add_library(arivular STATIC ${ARI_SOURCES})
+    add_library(arivular STATIC $<TARGET_OBJECTS:arivular_objs>)
 endif()
 
 if(WIN32)
     set_target_properties(arivular PROPERTIES PREFIX "")
+    if(NOT MSVC)
+        # -Wl,-w suppresses the ld 2.45 BFD assertion (exit 5) that occurs when
+        # linking many objects with __declspec(dllexport) .drectve sections.
+        # The assertion is non-fatal but collect2 treats it as an error; -w
+        # prevents the assertion from triggering.
+        target_link_options(arivular PRIVATE -Wl,-w)
+    endif()
 endif()
 
-target_compile_definitions(arivular PRIVATE
+# Compile definitions and private includes apply to the OBJECT library
+# (where compilation actually happens).
+set(_ARI_DEFS
     ARIVULAR_BUILD_DLL
     $<$<BOOL:${ARIVULAR_WITH_SORPAYIR}>:ARIVULAR_WITH_SORPAYIR>
     $<$<BOOL:${ARIVULAR_WITH_THARAVU}>:ARIVULAR_WITH_THARAVU>
@@ -274,8 +349,16 @@ target_compile_definitions(arivular PRIVATE
     $<$<BOOL:${ARIVULAR_WITH_MADHIPOROOL}>:ARIVULAR_WITH_MADHIPOROOL>
     $<$<BOOL:${ARIVULAR_WITH_AARIVAALAN}>:ARIVULAR_WITH_AARIVAALAN>
     $<$<BOOL:${ARIVULAR_WITH_SORPOROOL}>:ARIVULAR_WITH_SORPOROOL>
+    $<$<BOOL:${ARIVULAR_WITH_ARIVUPOROOL}>:ARIVULAR_WITH_ARIVUPOROOL>
+    $<$<BOOL:${ARIVULAR_WITH_SLM}>:ARIVULAR_WITH_SLM>
 )
+target_compile_definitions(arivular_objs PRIVATE ${_ARI_DEFS})
+target_compile_definitions(arivular     PRIVATE ${_ARI_DEFS})
 
+target_include_directories(arivular_objs
+    PUBLIC  "${CMAKE_CURRENT_SOURCE_DIR}/src/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
 target_include_directories(arivular
     PUBLIC  "${CMAKE_CURRENT_SOURCE_DIR}/src/include"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -285,29 +368,48 @@ if(NOT WIN32)
     target_link_libraries(arivular PRIVATE m)
 endif()
 
+# Link subsystem libraries to both targets: arivular_objs inherits
+# INTERFACE_INCLUDE_DIRECTORIES (no actual linking for OBJECT libs);
+# arivular inherits them for the final link step.
 if(ARIVULAR_WITH_SORPAYIR)
-    target_link_libraries(arivular PRIVATE sorpayir)
+    target_link_libraries(arivular_objs PRIVATE sorpayir)
+    target_link_libraries(arivular     PRIVATE sorpayir)
 endif()
 if(ARIVULAR_WITH_THARAVU)
-    target_link_libraries(arivular PRIVATE tharavu)
+    target_link_libraries(arivular_objs PRIVATE tharavu)
+    target_link_libraries(arivular     PRIVATE tharavu)
 endif()
 if(ARIVULAR_WITH_SORKUVAI)
-    target_link_libraries(arivular PRIVATE sorkuvai)
+    target_link_libraries(arivular_objs PRIVATE sorkuvai)
+    target_link_libraries(arivular     PRIVATE sorkuvai)
 endif()
 if(ARIVULAR_WITH_POROOL)
-    target_link_libraries(arivular PRIVATE porool)
+    target_link_libraries(arivular_objs PRIVATE porool)
+    target_link_libraries(arivular     PRIVATE porool)
 endif()
 if(ARIVULAR_WITH_KANIPPU)
-    target_link_libraries(arivular PRIVATE kannippu)
+    target_link_libraries(arivular_objs PRIVATE kannippu)
+    target_link_libraries(arivular     PRIVATE kannippu)
 endif()
 if(ARIVULAR_WITH_MADHIPOROOL)
-    target_link_libraries(arivular PRIVATE madhiporool)
+    target_link_libraries(arivular_objs PRIVATE madhiporool)
+    target_link_libraries(arivular     PRIVATE madhiporool)
 endif()
 if(ARIVULAR_WITH_AARIVAALAN)
-    target_link_libraries(arivular PRIVATE aarivaalan)
+    target_link_libraries(arivular_objs PRIVATE aarivaalan)
+    target_link_libraries(arivular     PRIVATE aarivaalan)
 endif()
 if(ARIVULAR_WITH_SORPOROOL)
-    target_link_libraries(arivular PRIVATE sorporool)
+    target_link_libraries(arivular_objs PRIVATE sorporool)
+    target_link_libraries(arivular     PRIVATE sorporool)
+endif()
+if(ARIVULAR_WITH_ARIVUPOROOL)
+    target_link_libraries(arivular_objs PRIVATE arivuporool_imp)
+    target_link_libraries(arivular     PRIVATE arivuporool_imp)
+endif()
+if(ARIVULAR_WITH_SLM)
+    target_link_libraries(arivular_objs PRIVATE slispmanager)
+    target_link_libraries(arivular     PRIVATE slispmanager)
 endif()
 
 if(NOT WIN32)
@@ -326,18 +428,19 @@ endif()
 # ── Windows: copy all subsystem DLLs and EXEs into the build directory ───
 # Unconditional — these must be present at runtime regardless of link opts.
 if(WIN32)
+    set(SLM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../sLispManager" CACHE PATH "sLispManager repo root")
     set(_RUNTIME_FILES
-        "${SORPAYIR_DIR}/build/sorpayir.dll"
-        "${SORPAYIR_DIR}/build/sorpayir.exe"
-        "${THARAVU_DIR}/build/tharavu.dll"
+        "${SORPAYIR_DIR}/build/libsorpayir_shared.dll"
+        "${THARAVU_DIR}/build/libtharavu.dll"
         "${SORKUVAI_DIR}/build/sorkuvai.dll"
-        "${POROOL_DIR}/build/porool.dll"
-        "${POROOL_DIR}/build/porool.exe"
+        "${POROOL_DIR}/build/libporool.dll"
         "${KANNIPPU_DIR}/build/kannippu.dll"
         "${MADHIPOROOL_DIR}/build/madhiporool.dll"
         "${AARIVAALAN_DIR}/build/Release/aarivaalan.dll"
         "${AARIVAALAN_DIR}/build/libaarivaalan.dll"
         "${SORPOROOL_DIR}/build/sorporool.dll"
+        "${SLM_DIR}/build/slispmanager.dll"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../ARIVUPOROOL/build/arivuporool.dll"
     )
     foreach(_FILE ${_RUNTIME_FILES})
         if(EXISTS "${_FILE}")
@@ -347,22 +450,58 @@ if(WIN32)
             )
         endif()
     endforeach()
+
+    # KANNIPPU resolves THARAVU by name "tharavu.dll" (no lib prefix) at runtime.
+    # Provide this alias so kn_init() can find it via GetModuleFileName path lookup.
+    if(EXISTS "${THARAVU_DIR}/build/libtharavu.dll")
+        add_custom_command(TARGET arivular POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${THARAVU_DIR}/build/libtharavu.dll"
+                $<TARGET_FILE_DIR:arivular>/tharavu.dll
+        )
+    endif()
 endif()
 
-# ── Deploy config files and data directory alongside built targets ────────
+# ── Deploy knowledge directory alongside built targets ────────────────────
+# ari_cli reads arivular.ocfg only. porool.ocfg / tharavu.ocfg belong in
+# their own repo build dirs — NOT here.
 add_custom_command(TARGET arivular POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/config/porool.ini"
-        $<TARGET_FILE_DIR:arivular>/porool.ini
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/config/tharavu.ini"
-        $<TARGET_FILE_DIR:arivular>/tharavu.ini
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/knowledge"
+    COMMAND ${CMAKE_COMMAND} -E make_directory
         $<TARGET_FILE_DIR:arivular>/knowledge
 )
 
-# ── Demo executables (docs/sample/) ──────────────────────────────────────
+# ── Main CLI (ari_cli → arivular.exe) — always built ─────────────────────
+add_executable(ari_cli test/sample/ari_cli.c)
+target_link_libraries(ari_cli PRIVATE arivular)
+target_include_directories(ari_cli PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/include"
+)
+if(ARIVULAR_WITH_THARAVU)
+    target_link_libraries(ari_cli PRIVATE tharavu)
+    target_include_directories(ari_cli PRIVATE "${THARAVU_DIR}/src/include")
+    target_compile_definitions(ari_cli PRIVATE ARIVULAR_WITH_THARAVU)
+endif()
+if(ARIVULAR_WITH_SLM)
+    target_link_libraries(ari_cli PRIVATE slispmanager)
+    target_include_directories(ari_cli PRIVATE "${SLM_DIR}/src/include")
+    target_compile_definitions(ari_cli PRIVATE ARIVULAR_WITH_SLM)
+endif()
+if(ARIVULAR_WITH_SORPAYIR)
+    target_link_libraries(ari_cli PRIVATE sorpayir)
+    target_include_directories(ari_cli PRIVATE "${SORPAYIR_DIR}/src/include")
+    target_compile_definitions(ari_cli PRIVATE ARIVULAR_WITH_SORPAYIR)
+endif()
+if(ARIVULAR_WITH_POROOL)
+    target_link_libraries(ari_cli PRIVATE porool)
+    target_include_directories(ari_cli PRIVATE "${POROOL_DIR}/src/include")
+    target_compile_definitions(ari_cli PRIVATE ARIVULAR_WITH_POROOL)
+endif()
+if(NOT WIN32)
+    target_link_libraries(ari_cli PRIVATE m)
+endif()
+set_target_properties(ari_cli PROPERTIES OUTPUT_NAME arivular)
+
+# ── Demo executable (docs/sample/demo.c) ─────────────────────────────────
 if(ARIVULAR_BUILD_DEMO)
     add_executable(arivular_demo test/sample/demo.c)
     target_link_libraries(arivular_demo PRIVATE arivular)
@@ -372,32 +511,8 @@ if(ARIVULAR_BUILD_DEMO)
     if(NOT WIN32)
         target_link_libraries(arivular_demo PRIVATE m)
     endif()
-
-    add_executable(ari_cli test/sample/ari_cli.c)
-    target_link_libraries(ari_cli PRIVATE arivular)
-    target_include_directories(ari_cli PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/include"
-    )
-    if(NOT WIN32)
-        target_link_libraries(ari_cli PRIVATE m)
-    endif()
-    set_target_properties(ari_cli PROPERTIES OUTPUT_NAME arivular)
 endif()
 
-# ── intent_keywords_init — bootstrap tool for the reasoning keyword ODAT ──
-if(ARIVULAR_WITH_THARAVU)
-    add_executable(intent_keywords_init src/intent_keywords_init.c)
-    target_include_directories(intent_keywords_init PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/include"
-        "${THARAVU_DIR}/src/include"
-    )
-    target_link_libraries(intent_keywords_init PRIVATE tharavu)
-    if(NOT WIN32)
-        target_link_libraries(intent_keywords_init PRIVATE m)
-    endif()
-    set_target_properties(intent_keywords_init PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
-endif()
 
 # ── Tests — dynamic discovery from test/*.c ───────────────────────────────
 if(ARIVULAR_BUILD_TESTS)
@@ -446,6 +561,8 @@ message(STATUS "  KANNIPPU (sequence) : ${ARIVULAR_WITH_KANIPPU}")
 message(STATUS "  MADHIPOROOL (valid) : ${ARIVULAR_WITH_MADHIPOROOL}")
 message(STATUS "  AARIVAALAN  (enrich): ${ARIVULAR_WITH_AARIVAALAN}")
 message(STATUS "  SORPOROOL   (docparse): ${ARIVULAR_WITH_SORPOROOL}")
+message(STATUS "  ARIVUPOROOL (domain)  : ${ARIVULAR_WITH_ARIVUPOROOL}")
+message(STATUS "  SLispManager (ocfg)   : ${ARIVULAR_WITH_SLM}")
 message(STATUS "  Tests               : ${ARIVULAR_BUILD_TESTS}")
 message(STATUS "  Demo                : ${ARIVULAR_BUILD_DEMO}")
 message(STATUS "")

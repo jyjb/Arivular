@@ -67,16 +67,6 @@ ARI_API ari_reasoning_t *ari_reasoning_create (void);
 ARI_API void             ari_reasoning_destroy(ari_reasoning_t *r);
 ARI_API int              ari_reasoning_init   (ari_reasoning_t *r);
 
-/*
- * Register one domain keyword from the THARAVU intent_keywords table.
- * Called by cognitive_core during startup — NOT part of the per-request path.
- * intent must be a valid ari_intent_t value; weight is 1–10.
- * Returns 0 on success, -1 on capacity overflow or invalid args.
- */
-ARI_API int ari_reasoning_add_keyword(ari_reasoning_t *r,
-                                       const char      *word,
-                                       ari_intent_t     intent,
-                                       int              weight);
 
 /*
  * Full reasoning step: classify intent + select strategy.

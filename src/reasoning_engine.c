@@ -13,6 +13,10 @@
 #include <string.h>
 #include <ctype.h>
 
+#ifdef ARIVULAR_WITH_SORKUVAI
+#  include "sorkuvai_dll.h"
+#endif
+
 /* ── Intent keyword table ────────────────────────────────────────────────── */
 static const struct { const char *word; ari_intent_t intent; int w; }
 s_kw[] = {
@@ -87,22 +91,10 @@ static const char *const s_strategy_names[ARI_STRATEGY_COUNT] = {
 };
 
 /* ── Engine struct ───────────────────────────────────────────────────────── */
-#define ARI_KW_WORD_MAX 64
-#define ARI_KW_DYN_CAP  512
-
-typedef struct {
-    char         word[ARI_KW_WORD_MAX];
-    ari_intent_t intent;
-    int          weight;
-} ari_dyn_kw_t;
-
 struct ari_reasoning {
     int                    initialized;
     ari_cognition_policy_t policy;
     int                    policy_set;
-    ari_dyn_kw_t          *dyn_kw;    /* heap-allocated domain keywords from THARAVU */
-    int                    dyn_kw_cnt;
-    int                    dyn_kw_cap;
 };
 
 ari_reasoning_t *ari_reasoning_create(void) {
@@ -110,16 +102,12 @@ ari_reasoning_t *ari_reasoning_create(void) {
 }
 void ari_reasoning_destroy(ari_reasoning_t *r) {
     if (!r) return;
-    free(r->dyn_kw);
     free(r);
 }
 int  ari_reasoning_init(ari_reasoning_t *r) {
     if (!r) return -1;
     r->initialized = 1;
     r->policy_set  = 0;
-    r->dyn_kw      = NULL;
-    r->dyn_kw_cnt  = 0;
-    r->dyn_kw_cap  = 0;
     return 0;
 }
 
@@ -129,31 +117,6 @@ void ari_reasoning_set_policy(ari_reasoning_t *r, const ari_cognition_policy_t *
     r->policy_set = 1;
 }
 
-int ari_reasoning_add_keyword(ari_reasoning_t *r,
-                               const char      *word,
-                               ari_intent_t     intent,
-                               int              weight) {
-    if (!r || !word || !*word) return -1;
-    if (r->dyn_kw_cnt >= r->dyn_kw_cap) {
-        int new_cap = r->dyn_kw_cap == 0 ? 64 : r->dyn_kw_cap * 2;
-        if (new_cap > ARI_KW_DYN_CAP) new_cap = ARI_KW_DYN_CAP;
-        if (r->dyn_kw_cnt >= new_cap) return -1; /* hard cap */
-        ari_dyn_kw_t *p = (ari_dyn_kw_t *)realloc(r->dyn_kw,
-                                                    (size_t)new_cap * sizeof(ari_dyn_kw_t));
-        if (!p) return -1;
-        r->dyn_kw     = p;
-        r->dyn_kw_cap = new_cap;
-    }
-    ari_dyn_kw_t *kw = &r->dyn_kw[r->dyn_kw_cnt];
-    int len = (int)strlen(word);
-    if (len >= ARI_KW_WORD_MAX) len = ARI_KW_WORD_MAX - 1;
-    for (int i = 0; i < len; i++) kw->word[i] = (char)tolower((unsigned char)word[i]);
-    kw->word[len] = '\0';
-    kw->intent    = intent;
-    kw->weight    = weight;
-    r->dyn_kw_cnt++;
-    return 0;
-}
 
 /* ── Helpers ─────────────────────────────────────────────────────────────── */
 static int is_word_sep(char c) {
@@ -215,14 +178,24 @@ ari_intent_t ari_reasoning_classify_intent(ari_reasoning_t *r,
         if (cnt > 0) scores[s_kw[k].intent] += s_kw[k].w * cnt;
     }
 
-    /* Domain keyword scan — loaded from THARAVU at startup. */
-    if (r && r->dyn_kw_cnt > 0) {
-        for (int k = 0; k < r->dyn_kw_cnt; k++) {
-            int nlen = (int)strlen(r->dyn_kw[k].word);
-            int cnt  = count_word(input, hlen, r->dyn_kw[k].word, nlen);
-            if (cnt > 0) scores[r->dyn_kw[k].intent] += r->dyn_kw[k].weight * cnt;
+    /* Domain intent scan — read SK_FLAG_INTENT_* from .ovoc flags via SORKUVAI. */
+#ifdef ARIVULAR_WITH_SORKUVAI
+    {
+        uint32_t *ids = NULL; int id_count = 0;
+        if (ve_process_text(input, &ids, &id_count) == VE_OK && ids && id_count > 0) {
+            for (int ti = 0; ti < id_count; ti++) {
+                uint64_t flag = 0;
+                if (ve_get_word_flag(ids[ti], &flag) != VE_OK) continue;
+                if (SK_FLAG_HAS(flag, SK_FLAG_INTENT_COMMAND))  scores[ARI_INTENT_COMMAND]  += 7;
+                if (SK_FLAG_HAS(flag, SK_FLAG_INTENT_QUESTION)) scores[ARI_INTENT_QUESTION] += 7;
+                if (SK_FLAG_HAS(flag, SK_FLAG_INTENT_CLARIFY))  scores[ARI_INTENT_CLARIFY]  += 7;
+                if (SK_FLAG_HAS(flag, SK_FLAG_INTENT_GREETING)) scores[ARI_INTENT_GREETING] += 8;
+                if (SK_FLAG_HAS(flag, SK_FLAG_INTENT_CONFIRM))  scores[ARI_INTENT_CONFIRM]  += 7;
+            }
+            ve_free_ids(ids);
         }
     }
+#endif
 
     /* Find max. */
     int max_score = 1, best = ARI_INTENT_UNKNOWN;

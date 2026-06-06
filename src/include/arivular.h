@@ -59,11 +59,19 @@ extern "C" {
 #define ARI_ERR_DESCRIPTOR_UNSIGNED  -13 /* descriptor checksum field is zero     */
 #define ARI_ERR_VOCAB_INTEGRITY_FAIL -14 /* AARIVAALAN vocabulary integrity check failed */
 #define ARI_ERR_AAV_NOT_READY        -15 /* AARIVAALAN not initialized or vocab not loaded */
+#define ARI_ERR_NO_USER_PROMPT       -16 /* user_prompt was NULL in arivular_process_structured */
 
 /* Maximum input length accepted by arivular_process() and tool dispatch.
  * Inputs longer than this are rejected with ARI_ERR_INPUT_TOO_LONG before
  * any arena allocation or pipeline step occurs (R16). */
-#define ARI_MAX_INPUT_LEN  16384
+#define ARI_MAX_INPUT_LEN              16384   /* flat input for arivular_process()          */
+#define ARI_MAX_SYSTEM_PROMPT_LEN       2048   /* structured: system_prompt max bytes        */
+#define ARI_MAX_USER_PROMPT_LEN         1024   /* structured: user_prompt max bytes          */
+#define ARI_MAX_PLAN_LEN                2048   /* structured: plan S-expression max bytes    */
+#define ARI_MAX_PREVIOUS_STEPS_LEN      4096   /* structured: previous_steps max bytes       */
+#define ARI_MAX_PROCESS_CONTEXT_LEN     2048   /* structured: process_context max bytes      */
+#define ARI_MAX_RAG_CONTEXT_LEN         4096   /* structured: rag_context S-expr max bytes   */
+#define ARI_MAX_DOCUMENT_DATA_LEN      32768   /* structured: document_data max bytes (32KB) */
 
 /* ── Session identity strategies ─────────────────────────────────────────── */
 #define ARI_SESSION_UUID   0   /* generate a unique ID per request (default)   */
@@ -129,23 +137,39 @@ typedef struct {
 } ari_cognition_policy_t;
 
 /* ── Engine configuration ────────────────────────────────────────────────── */
+/*
+ * NOTE: DLLs do not read config files.  The caller (CLI or App) must:
+ *   1. Read the .ocfg file using SLispManager.
+ *   2. Call tde_set_base_path / tde_set_dim / tde_set_hash_cap (THARAVU).
+ *   3. Populate this struct with explicit values.
+ *   4. Call arivular_create().
+ *
+ * ocfg_path and arivuporool_ocfg_path REMOVED 2026-05-30.
+ */
 typedef struct {
     /* Subsystem paths — NULL → built-in defaults / PATH search */
     const char *sorpayir_voc_path;   /* path to .voc to load or compile into  */
     const char *sorpayir_csv_path;   /* path to CSV for vocabulary ingestion   */
-    const char *vocab_logical_name;  /* e.g. "general.english" (Sorkuvai)     */
-    const char *tharavu_ini_path;    /* path to tharavu.ini, or NULL           */
-    const char *context_ini_path;    /* path to porool.ini, or NULL            */
+    const char *vocab_logical_name;  /* e.g. "general.english", "general.tamil" */
     const char *context_target;      /* "ALL", "db", "db.table"; NULL → "ALL" */
     const char *kanippu_path;        /* path to KANIPPU.dll, or NULL           */
-    const char *aarivaalan_voc_path; /* path to AARIVAALAN vocab file; NULL=none
-                                      * format auto-detected: .csv → CSV,
-                                      * .json → dict-JSON, else word-list      */
+    const char *aarivaalan_voc_path; /* path to AARIVAALAN vocab file; NULL=none */
 
     /* Retrieval tuning */
     int   ctx_top_k;           /* chunks to retrieve (default 5)              */
     float ctx_min_score;       /* discard chunks below this (default 0.10)    */
+    int   ctx_max_chars;       /* context char budget (default 2000)          */
     int   max_output_chars;    /* response size cap in bytes (default 2048)   */
+
+    /* ARIVUPOROOL — set to enable domain knowledge enrichment.
+     * NULL (default) → ARIVUPOROOL disabled (arivuporool=off in health check).
+     * Format: "<db>.<logical>" e.g. "arivuporool.domain"                      */
+    const char *avp_domain_graph;    /* logical graph name; NULL = disabled   */
+
+    /* KANNIPPU transformer tuning — 0 = use built-in defaults */
+    int kn_heads;           /* attention heads (default 4)                    */
+    int kn_head_dim;        /* dims per head (default 16)                     */
+    int kn_max_seq_len;     /* max tokens per encode (default 512)            */
 
     /* Cognition policy — zero = use built-in defaults.
      * Call ari_config_defaults() then override individual fields. */
@@ -164,6 +188,18 @@ typedef struct {
      *   ARI_SESSION_CALLER requires session_id to be non-empty.                */
     char session_id[64];       /* caller-provided session identifier; "" = generate */
     int  session_id_strategy;  /* ARI_SESSION_UUID (default) / _HASH / _CALLER      */
+
+    /* SORPOROOL state root — directory where SORPOROOL writes its cognitive
+     * state tables (entities, relationships, workflow_state, etc.).
+     * Empty string = use THARAVU's base_path (wrong — pollutes knowledge/).
+     * Default: "./arivular_log/sorporool" (set by ari_config_defaults).     */
+    char sorporool_state_root[256];
+
+    /* POROOL phrasing root — directory for POROOL's phrasing tables
+     * (query_prefixes.odat, chunk_markers.odat).
+     * Empty string = old THARAVU logical-name path (wrong — pollutes knowledge/).
+     * Default: "./arivular_log/porool" (set by ari_config_defaults).        */
+    char porool_phrasing_root[256];
 } ari_config_t;
 
 /* Fill config with safe defaults (all paths NULL, sane numeric values). */
@@ -230,6 +266,38 @@ ARI_API int ARI_CALL arivular_process(arivular_engine_t   *engine,
                                        int                  output_capacity,
                                        ari_response_meta_t *meta_out);
 
+/*
+ * Process a structured multi-part input.
+ *
+ * Each parameter is an explicit const char* value extracted by the
+ * caller (CLI or App) from an (ari:input ...) S-expression.
+ * The DLL receives values only — no file reading, no S-expression
+ * parsing of the input structure itself.
+ *
+ * NULL parameters are silently skipped.
+ * user_prompt is required — returns ARI_ERR_NO_USER_PROMPT if NULL.
+ *
+ * Internal S-expression processing (document_data entity extraction,
+ * rag_context chunk parsing) uses SLispManager per the established
+ * DLL data-processing permission.
+ *
+ * Returns bytes written (>= 0) or negative ARI_ERR_*.
+ * Output is (ari:plan ...) S-expression same as arivular_process().
+ */
+ARI_API int ARI_CALL arivular_process_structured(
+    arivular_engine_t    *engine,
+    const char           *system_prompt,    /* NULL = use defaults               */
+    const char           *user_prompt,      /* REQUIRED                          */
+    const char           *plan,             /* NULL = no current plan            */
+    const char           *previous_steps,   /* NULL = no history                 */
+    const char           *process_context,  /* NULL = no context                 */
+    const char           *rag_context,      /* NULL = use internal POROOL        */
+    const char           *document_data,    /* NULL = no document                */
+    int                   document_data_len,/* 0 = use strlen                    */
+    char                 *output_buf,
+    int                   output_cap,
+    ari_response_meta_t  *meta_out);        /* NULL = no meta                    */
+
 /* ── Diagnostics ─────────────────────────────────────────────────────────── */
 ARI_API const char *ARI_CALL arivular_version     (void);
 ARI_API int         ARI_CALL arivular_version_major(void);
@@ -258,6 +326,15 @@ ARI_API void ARI_CALL arivular_get_stats(arivular_engine_t *engine,
 ARI_API int ARI_CALL arivular_health_check(arivular_engine_t *engine,
                                             char *report_buf,
                                             int   report_cap);
+
+/*
+ * Initialise the SORKUVAI embedding subsystem for standalone tool use
+ * (e.g. arivular train context) without creating a full engine.
+ * Must be called after tde_set_base_path() and before porool_create().
+ * Returns ARI_OK on success, ARI_ERR_VOCAB if SORKUVAI init fails.
+ * Passing NULL uses the default vocab name ("general.english").
+ */
+ARI_API int ARI_CALL arivular_init_embedding(const char *vocab_logical_name);
 
 /* ── Tool registration ───────────────────────────────────────────────────── */
 

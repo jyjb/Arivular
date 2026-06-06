@@ -455,6 +455,75 @@ static int coherence_filter(const ari_ctx_result_t *ctx,
     return count;
 }
 
+/* ── Fragment-start rejection (AR-03 Plan Quality) ────────────────────────── */
+static int starts_like_fragment(const char *text) {
+    static const char *frags[] = {
+        "or ", "and ", "of ", "the ", "a ", "in ",
+        "to ", "for ", "by ", "on ", "at ", NULL
+    };
+    int i, j, flen;
+    for (i = 0; frags[i]; i++) {
+        flen = (int)strlen(frags[i]);
+        int match = 1;
+        for (j = 0; j < flen; j++) {
+            if ((char)tolower((unsigned char)text[j]) != frags[i][j]) {
+                match = 0; break;
+            }
+        }
+        if (match) return 1;
+    }
+    return 0;
+}
+
+/* ── Action-word presence detection (AR-03 Plan Quality) ──────────────────── */
+static const char *s_action_words[] = {
+    "navigate", "click", "login", "open", "find", "extract",
+    "enter", "submit", "verify", "check", "wait", "get",
+    "set", "fill", "select", "read", "write", "send",
+    "call", "post", "fetch", "validate", "launch", NULL
+};
+
+static int has_action_word(const char *text) {
+    char lower[256];
+    int i, tlen;
+    if (!text) return 0;
+    tlen = (int)strlen(text);
+    if (tlen >= (int)sizeof(lower)) tlen = (int)sizeof(lower) - 1;
+    for (i = 0; i < tlen; i++)
+        lower[i] = (char)tolower((unsigned char)text[i]);
+    lower[tlen] = '\0';
+    for (i = 0; s_action_words[i]; i++)
+        if (strstr(lower, s_action_words[i])) return 1;
+    return 0;
+}
+
+/* ── Step quality filter (AR-03) ─────────────────────────────────────────── */
+static int step_is_usable(const char *text, int len) {
+    if (!text || len < 15) return 0;
+
+    int alpha = 0;
+    for (int i = 0; i < len; i++)
+        if ((text[i]>='a'&&text[i]<='z')||(text[i]>='A'&&text[i]<='Z'))
+            alpha++;
+    if (alpha < 4) return 0;
+
+    if (text[len-1] == ':') return 0;
+
+    int words = 0, in_word = 0;
+    for (int i = 0; i < len; i++) {
+        if (text[i]==' '||text[i]=='\t') in_word = 0;
+        else if (!in_word) { words++; in_word = 1; }
+    }
+    if (words < 3) return 0;
+
+    if (starts_like_fragment(text)) return 0;
+
+    int min_len = has_action_word(text) ? 15 : 35;
+    if (len < min_len) return 0;
+
+    return 1;
+}
+
 /* ── Numbered-step detection (R013/R014/R015/R016) ──────────────────────── */
 typedef struct { int offset; int len; } step_span_t;
 
@@ -687,9 +756,11 @@ int ari_generator_generate(ari_generator_t              *g,
                 if (n > 0) {
                     for (int si = 0;
                          si < n && step_count < pol_max_steps;
-                         si++, step_count++) {
+                         si++) {
 
                         int slen = spans[si].len < 255 ? spans[si].len : 255;
+                        if (!step_is_usable(text + spans[si].offset, slen)) continue;
+
                         memcpy(step_texts[step_count],
                                text + spans[si].offset, (size_t)slen);
                         step_texts[step_count][slen] = '\0';
@@ -706,6 +777,7 @@ int ari_generator_generate(ari_generator_t              *g,
                                  ctx->chunks[ci].section
                                      ? ctx->chunks[ci].section : "unknown",
                                  ctx->chunks[ci].score);
+                        step_count++;
                     }
                 } else {
                     /* No numbered steps — use the first sentence of this chunk. */
@@ -745,55 +817,57 @@ int ari_generator_generate(ari_generator_t              *g,
                 }
             }
 
-            /* Fallback: no usable steps could be extracted from chunks. */
-            if (step_count == 0) {
-                if (ctx_ok && ctx->chunk_count > 0) {
-                    /* Use first sentence of the top-ranked chunk. */
-                    char chunk_content[512];
-                    int  cc_len = extract_chunk_content(ctx->chunks[0].text,
-                                                        250, chunk_content,
-                                                        sizeof(chunk_content));
-                    if (cc_len > 0) {
-                        int flen = 0;
-                        while (flen < cc_len && chunk_content[flen]) {
-                            if (chunk_content[flen] == '.' ||
-                                chunk_content[flen] == '!' ||
-                                chunk_content[flen] == '?') {
-                                flen++;
-                                break;
-                            }
+            /* Fallback: fewer than 2 usable steps — supplement from top chunk. */
+            if (step_count < 2 && ctx_ok && ctx->chunk_count > 0 &&
+                step_count < pol_max_steps) {
+                char chunk_content[512];
+                int  cc_len = extract_chunk_content(ctx->chunks[0].text, 250,
+                                                    chunk_content,
+                                                    sizeof(chunk_content));
+                if (cc_len > 0) {
+                    int flen = 0;
+                    while (flen < cc_len && chunk_content[flen]) {
+                        if (chunk_content[flen] == '.' ||
+                            chunk_content[flen] == '!' ||
+                            chunk_content[flen] == '?') {
                             flen++;
+                            break;
                         }
-                        chunk_content[flen] = '\0';
-                        strncpy(step_texts[0], chunk_content, 255);
-                        step_texts[0][255] = '\0';
-                    } else {
-                        strncpy(step_texts[0], "Execute the requested operation.",
-                                255);
-                        step_texts[0][255] = '\0';
+                        flen++;
                     }
-                    snprintf(step_tools[0], sizeof(step_tools[0]), "%s",
-                             chunk_concept_to_tool(ctx->chunks[0].concept));
-                    snprintf(step_reasons[0], sizeof(step_reasons[0]),
-                             "best available context (score=%.2f)",
-                             ctx->chunks[0].score);
-                } else {
-                    /* No retrieved context at all. */
-                    if (input_utf8 && input_utf8[0]) {
-                        int ilen = (int)strlen(input_utf8);
-                        int cap2 = ilen < 255 ? ilen : 255;
-                        memcpy(step_texts[0], input_utf8, (size_t)cap2);
-                        step_texts[0][cap2] = '\0';
-                    } else {
-                        strncpy(step_texts[0], "Execute the requested operation.",
-                                255);
-                        step_texts[0][255] = '\0';
+                    chunk_content[flen] = '\0';
+                    if (step_is_usable(chunk_content, flen)) {
+                        int idx = step_count;
+                        strncpy(step_texts[idx], chunk_content, 255);
+                        step_texts[idx][255] = '\0';
+                        snprintf(step_tools[idx], sizeof(step_tools[idx]), "%s",
+                                 chunk_concept_to_tool(ctx->chunks[0].concept));
+                        snprintf(step_reasons[idx], sizeof(step_reasons[idx]),
+                                 "best available context (score=%.2f)",
+                                 ctx->chunks[0].score);
+                        step_count++;
                     }
-                    strncpy(step_tools[0],   "arivular",
-                            sizeof(step_tools[0])   - 1);
-                    strncpy(step_reasons[0], "no retrieval context available",
-                            sizeof(step_reasons[0]) - 1);
                 }
+            }
+
+            /* Absolute fallback: still zero steps after all attempts. */
+            if (step_count == 0) {
+                if (input_utf8 && input_utf8[0]) {
+                    int ilen = (int)strlen(input_utf8);
+                    int cap2 = ilen < 255 ? ilen : 255;
+                    memcpy(step_texts[0], input_utf8, (size_t)cap2);
+                    step_texts[0][cap2] = '\0';
+                } else {
+                    strncpy(step_texts[0], "Execute the requested operation.",
+                            255);
+                    step_texts[0][255] = '\0';
+                }
+                strncpy(step_tools[0],   "arivular",
+                        sizeof(step_tools[0])   - 1);
+                strncpy(step_reasons[0],
+                        ctx_ok ? "no usable context extracted"
+                               : "no retrieval context available",
+                        sizeof(step_reasons[0]) - 1);
                 step_count = 1;
             }
 
@@ -801,7 +875,7 @@ int ari_generator_generate(ari_generator_t              *g,
             pos = safe_append(output, cap, pos, "(ari:plan", -1);
             pos = sexp_atom  (output, cap, pos, "lang", lang);
             pos = sexp_str_bounded(output, cap, pos, "objective",
-                                   input_utf8 ? input_utf8 : "", 80);
+                                   input_utf8 ? input_utf8 : "", 512);
             pos = sexp_float (output, cap, pos, "confidence",
                               plan->total_confidence);
 

@@ -1,0 +1,149 @@
+LIBRARY arivular
+EXPORTS
+    ; Public arivular_* API
+    arivular_create
+    arivular_destroy
+    arivular_process
+    arivular_process_structured
+    arivular_health_check
+    arivular_init_embedding
+    arivular_get_stats
+    arivular_register_tool
+    arivular_last_error
+    arivular_version
+    arivular_version_major
+    arivular_version_minor
+    ; Logger diagnostics
+    ari_log_ring_read
+    ari_log_ring_clear
+    ari_log_level_str
+    ; Configuration
+    ari_config_defaults
+    ; Context coordinator
+    ari_ctx_init
+    ari_ctx_cleanup
+    ari_ctx_destroy
+    ari_ctx_is_ready
+    ari_ctx_query
+    ari_ctx_quality_score
+    ari_ctx_set_defaults
+    ; Language detection
+    ari_lang_detect
+    ari_lang_detect_script
+    ari_script_name
+    ; Memory / arena
+    ari_arena_alloc_zero
+    ari_mem_reset_stats
+    ari_pool_available
+    ; CRC32
+    ari_crc32
+    ; Scheduler
+    ari_sched_now_us
+    ari_sched_step_begin
+    ari_scheduler_destroy
+    ; Reasoning
+    ari_reasoning_analyze
+    ari_reasoning_classify_intent
+    ari_reasoning_select_strategy
+    ari_reasoning_add_keyword
+    ari_reasoning_destroy
+    ari_strategy_name
+    ; Planning
+    ari_planner_plan
+    ari_planner_destroy
+    ; Response generation
+    ari_generator_generate
+    ari_generator_generate_clarify
+    ari_generator_set_greeting
+    ari_generator_set_fallback
+    ari_generator_destroy
+    ari_response_mode_name
+    ; Transformation
+    ari_transform_init
+    ari_transform_apply
+    ari_transform_has_kanippu
+    ari_transform_destroy
+    ; THARAVU coordinator
+    ari_tharavu_is_ready
+    ari_tharavu_data_path
+    ari_tharavu_version
+    ari_tharavu_cleanup
+    ari_tharavu_destroy
+    ; SORPAYIR coordinator
+    ari_sorpayir_init
+    ari_sorpayir_is_ready
+    ari_sorpayir_get_dim
+    ari_sorpayir_get_voc_path
+    ari_sorpayir_vocab_count
+    ari_sorpayir_version
+    ari_sorpayir_cleanup
+    ari_sorpayir_destroy
+    ; Vocabulary coordinator
+    ari_vocab_create
+    ari_vocab_init
+    ari_vocab_process
+    ari_vocab_cosine_sim
+    ari_vocab_kn_encode
+    ari_vocab_cleanup
+    ari_vocab_destroy
+    ; MADHIPOROOL coordinator
+    ari_mp_init
+    ari_mp_is_ready
+    ari_mp_evaluate_confidence
+    ari_mp_validate_context
+    ari_mp_validate_plan
+    ari_mp_validate_recovery
+    ari_mp_validate_semantic_consistency
+    ari_mp_enforce_bounds
+    ari_mp_budget_consume
+    ari_mp_sp_writeback
+    ari_mp_set_cog_penalties
+    ari_mp_destroy
+    ; AARIVAALAN coordinator
+    ari_aav_is_ready
+    ari_aav_normalize
+    ari_aav_normalize_text
+    ari_aav_term_count
+    ari_aav_evolution_count
+    ari_aav_evolution_export
+    ari_aav_drift_score
+    ari_aav_slot_pct
+    ari_aav_check_integrity
+    ari_aav_status
+    ari_aav_cleanup
+    ari_aav_destroy
+    ; SORPOROOL coordinator
+    ari_sp_is_ready
+    ari_sp_process_session
+    ari_sp_parse_doc
+    ari_sp_status
+    ari_sp_cleanup
+    ari_sp_destroy
+    ; ARIVUPOROOL coordinator
+    ari_avp_is_ready
+    ari_avp_enrich
+    ari_avp_status
+    ari_avp_cleanup
+    ari_avp_destroy
+    ; Contract / generation / validation / observability
+    ari_gen_registry_create
+    ari_gen_registry_destroy
+    ari_gen_register
+    ari_gen_current
+    ari_gen_bump
+    ari_gen_acquire
+    ari_gen_handle_valid
+    ari_validate_descriptor
+    ari_validate_compat
+    ari_validate_capabilities
+    ari_validate_ecosystem
+    ari_valid_result_name
+    ari_descriptor_finalize
+    ari_descriptor_verify
+    ari_obs_create
+    ari_obs_destroy
+    ari_obs_set_callback
+    ari_obs_emit
+    ari_obs_get_recent
+    ari_obs_event_name
+    ari_obs_health_check

@@ -100,6 +100,16 @@ static void resolve_dll_paths(char *tde_out, size_t tde_cap,
         strncpy(sk_out,  KN_SK_NAME,  sk_cap  - 1); sk_out [sk_cap  - 1] = '\0';
     }
 }
+#if KN_AVAILABLE
+static void kn_log_bridge(int level, const char *msg, void *ud)
+{
+    (void)ud;
+    if      (level == 0) ARI_LOG_E("kanippu", "%s", msg);
+    else if (level == 1) ARI_LOG_W("kanippu", "%s", msg);
+    else                 ARI_LOG_I("kanippu", "%s", msg);
+}
+#endif
+
 #endif /* KN_AVAILABLE */
 
 /* ── Internal struct ─────────────────────────────────────────────────────── */
@@ -125,16 +135,18 @@ int ari_vocab_init(ari_vocab_coord_t *vc,
                    const char        *vocab_logical_name,
                    const char        *ini_path) {
     if (!vc) return -1;
-    if (!vocab_logical_name) vocab_logical_name = "general.english";
+    if (!vocab_logical_name || !vocab_logical_name[0])
+        vocab_logical_name = "general.english";
 
     strncpy(vc->vocab_name, vocab_logical_name, sizeof(vc->vocab_name) - 1);
     if (ini_path) strncpy(vc->ini_path, ini_path, sizeof(vc->ini_path) - 1);
 
 #if KN_AVAILABLE
-    /* R35: initialise KANNIPPU first — it loads THARAVU and then calls
-     * ve_init() internally.  This produces a single flush-reload cycle.
-     * Calling ve_init() here AND letting kn_init() call it again caused two
-     * flush-reloads, with the second discarding in-flight vocab state. */
+    /* kn_init 2026-05-30: loads THARAVU + SORKUVAI DLLs and sets transformer
+     * globals (g_heads, g_head_dim etc.) but no longer calls ve_init.
+     * vocabulary_coordinator explicitly calls ve_init after kn_init so SORKUVAI
+     * vocabulary is loaded before POROOL creates its first instance (R35 fix).
+     * R33: DLL paths resolved relative to module directory. */
     {
         char tde_path[640] = {0};
         char sk_path [640] = {0};
@@ -147,16 +159,30 @@ int ari_vocab_init(ari_vocab_coord_t *vc,
         kn_cfg.vocab_logical_name = vocab_logical_name;
         kn_cfg.tharavu_dll_path   = tde_path;
         kn_cfg.sorkuvai_dll_path  = sk_path;
-        kn_cfg.ini_path           = ini_path;  /* THARAVU config for kn_init */
-        kn_cfg.embedding_dim      = 0;         /* derive from SORKUVAI        */
+        kn_cfg.ini_path           = NULL;      /* deprecated 2026-05-30 */
+        kn_cfg.embedding_dim      = 0;         /* derive from SORKUVAI after ve_init */
+        kn_cfg.log_fn             = kn_log_bridge;
+        kn_cfg.log_ud             = NULL;
 
         int kn_rc = kn_init(&kn_cfg);
         if (kn_rc == KN_OK) {
+#  if SK_AVAILABLE
+            /* kn_init loaded SORKUVAI DLL but no longer calls ve_init.
+               Explicitly init SORKUVAI vocabulary now. */
+            int sk_rc = ve_init(vocab_logical_name, NULL);
+            if (sk_rc != VE_OK) {
+                ARI_LOG_W("vocab", "ve_init failed (%d) after kn_init — "
+                          "vocabulary degraded", sk_rc);
+                kn_shutdown();
+                vc->initialized = 0;
+                return -1;
+            }
+#  endif
             vc->dim           = kn_dim();
             vc->kanippu_ready = 1;
             vc->initialized   = 1;
             ARI_LOG_I("vocab", "KANNIPPU init OK dim=%d vocab=%u "
-                      "(SORKUVAI via KANNIPPU — single flush-reload, R35 fixed)",
+                      "(SORKUVAI via KANNIPPU, R35 fixed)",
                       kn_dim(), kn_vocab_size());
             return 0;
         }
@@ -233,9 +259,10 @@ int ari_vocab_process(ari_vocab_coord_t  *vc,
 
     int dim = vc->dim > 0 ? vc->dim : sk_get_dim();
 
-    out->token_ids    = (uint32_t *)ari_arena_alloc(arena, (size_t)count * sizeof(uint32_t));
-    out->query_vector = (float    *)ari_arena_alloc_zero(arena, (size_t)dim * sizeof(float));
-    if (!out->token_ids || !out->query_vector) {
+    out->token_ids         = (uint32_t *)ari_arena_alloc(arena, (size_t)count * sizeof(uint32_t));
+    out->query_vector      = (float    *)ari_arena_alloc_zero(arena, (size_t)dim * sizeof(float));
+    out->retrieval_vector  = (float    *)ari_arena_alloc_zero(arena, (size_t)dim * sizeof(float));
+    if (!out->token_ids || !out->query_vector || !out->retrieval_vector) {
         ve_free_ids(dll_ids);
         ARI_LOG_E("vocab", "arena alloc failed for vocab result");
         return -1;
@@ -246,6 +273,29 @@ int ari_vocab_process(ari_vocab_coord_t  *vc,
     dll_ids = NULL;
     out->token_count = count;
     out->vector_dim  = dim;
+
+    /* Always compute plain SORKUVAI mean-pool for retrieval_vector.
+     * This must match the embedding space of ingested POROOL chunks. */
+    {
+        float *tmp = (float *)ari_arena_alloc(arena, (size_t)dim * sizeof(float));
+        int valid_vecs = 0;
+        if (tmp) {
+            for (int i = 0; i < count; i++) {
+                memset(tmp, 0, (size_t)dim * sizeof(float));
+                if (ve_get_vector(out->token_ids[i], tmp, dim) == VE_OK) {
+                    for (int d = 0; d < dim; d++)
+                        out->retrieval_vector[d] += tmp[d];
+                    valid_vecs++;
+                } else {
+                    out->oov_count++;
+                }
+            }
+            if (valid_vecs > 0) {
+                float inv = 1.0f / (float)valid_vecs;
+                for (int d = 0; d < dim; d++) out->retrieval_vector[d] *= inv;
+            }
+        }
+    }
 
 #if KN_AVAILABLE
     if (vc->kanippu_ready) {
@@ -258,35 +308,14 @@ int ari_vocab_process(ari_vocab_coord_t  *vc,
             ARI_LOG_D("vocab", "KANNIPPU encoded %d tokens dim=%d", count, dim);
             return 0;
         }
-        ARI_LOG_W("vocab", "kn_context_embed failed (%d) — falling back", kn_rc);
-        memset(out->query_vector, 0, (size_t)dim * sizeof(float));
+        ARI_LOG_W("vocab", "kn_context_embed failed (%d) — using mean-pool", kn_rc);
     }
 #endif
 
-    /* Fallback: mean-pool embeddings via Sorkuvai. */
-    float *tmp = (float *)ari_arena_alloc(arena, (size_t)dim * sizeof(float));
-    if (!tmp) {
-        ARI_LOG_E("vocab", "arena alloc failed for tmp vector");
-        return -1;
+    /* Fallback: copy retrieval_vector into query_vector (already computed above). */
+    if (dim > 0) {
+        int d; for (d = 0; d < dim; d++) out->query_vector[d] = out->retrieval_vector[d];
     }
-
-    int valid_vecs = 0;
-    for (int i = 0; i < count; i++) {
-        memset(tmp, 0, (size_t)dim * sizeof(float));
-        if (ve_get_vector(out->token_ids[i], tmp, dim) == VE_OK) {
-            for (int d = 0; d < dim; d++)
-                out->query_vector[d] += tmp[d];
-            valid_vecs++;
-        } else {
-            out->oov_count++;
-        }
-    }
-
-    if (valid_vecs > 0) {
-        float inv = 1.0f / (float)valid_vecs;
-        for (int d = 0; d < dim; d++) out->query_vector[d] *= inv;
-    }
-
     out->valid = 1;
     ARI_LOG_D("vocab", "processed %d tokens dim=%d oov=%d",
               count, dim, out->oov_count);

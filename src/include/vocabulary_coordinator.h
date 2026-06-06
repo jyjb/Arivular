@@ -35,12 +35,16 @@ extern "C" {
 
 /* ── Vocabulary processing result ────────────────────────────────────────── */
 typedef struct {
-    uint32_t *token_ids;      /* arena-allocated uint32_t[token_count] */
+    uint32_t *token_ids;          /* arena-allocated uint32_t[token_count] */
     int       token_count;
-    float    *query_vector;   /* arena-allocated float[vector_dim], mean-pooled */
+    float    *query_vector;       /* arena-allocated float[vector_dim]; KANNIPPU
+                                   * attended_sequence when available, else mean-pool */
+    float    *retrieval_vector;   /* arena-allocated float[vector_dim]; plain
+                                   * SORKUVAI mean-pool for POROOL retrieval —
+                                   * matches the embedding space of ingested chunks */
     int       vector_dim;
-    int       oov_count;      /* tokens generated (not found) in vocab */
-    int       valid;          /* 0 if sorkuvai unavailable */
+    int       oov_count;          /* tokens generated (not found) in vocab */
+    int       valid;              /* 0 if sorkuvai unavailable */
 } ari_vocab_result_t;
 
 /* ── Coordinator handle (opaque) ─────────────────────────────────────────── */
@@ -51,7 +55,7 @@ ARI_API void               ari_vocab_destroy(ari_vocab_coord_t *vc);
 
 /*
  * Initialize Sorkuvai.
- *   vocab_logical_name : e.g. "general.english"  (see sorkuvai_dll.h)
+ *   vocab_logical_name : e.g. "general.english", "general.tamil"  (see sorkuvai_dll.h)
  *   ini_path           : path to tharavu.ini, or NULL if already configured
  * Returns 0 on success.  On failure the coordinator operates in degraded
  * mode: ari_vocab_process() returns an empty result with valid=0.

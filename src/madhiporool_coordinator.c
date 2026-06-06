@@ -238,13 +238,21 @@ void ari_mp_evaluate_confidence(ari_madhiporool_coord_t      *mc,
 
 void ari_mp_sp_writeback(ari_madhiporool_coord_t *mc,
                           const char              *session_id,
-                          const ari_mp_conf_t     *conf) {
+                          const ari_mp_conf_t     *conf,
+                          const char              *sp_state_root) {
     (void)mc;
     if (!session_id || session_id[0] == '\0') return;
     if (!conf) return;
 
 #if THARAVU_WB_AVAILABLE
-    tde_handle_t rel_tbl = tde_open_odat("sorporool.relationships");
+    tde_handle_t rel_tbl = NULL;
+    if (sp_state_root && sp_state_root[0]) {
+        char path[640];
+        snprintf(path, sizeof path, "%s/relationships.odat", sp_state_root);
+        rel_tbl = tde_open(path);
+    } else {
+        rel_tbl = tde_open_odat("sorporool.relationships");
+    }
     if (!rel_tbl) {
         ARI_LOG_D("madhiporool", "sp_writeback: sorporool.relationships not found — skip");
         return;
@@ -284,7 +292,13 @@ void ari_mp_sp_writeback(ari_madhiporool_coord_t *mc,
             tde_update_float32(rel_tbl, ids[i], gate_col,  gate_value);
             tde_update_float32(rel_tbl, ids[i], score_col, conf->total);
         }
-        tde_save_logical(rel_tbl, "sorporool.relationships");
+        if (sp_state_root && sp_state_root[0]) {
+            char path[640];
+            snprintf(path, sizeof path, "%s/relationships.odat", sp_state_root);
+            tde_save(rel_tbl, path);
+        } else {
+            tde_save_logical(rel_tbl, "sorporool.relationships");
+        }
         ARI_LOG_D("madhiporool",
                   "sp_writeback: session=%s rows=%d gate=%.1f score=%.3f",
                   session_id, n, gate_value, conf->total);

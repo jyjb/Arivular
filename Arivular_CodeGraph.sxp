@@ -1,0 +1,790 @@
+(code-graph "ARIVULAR"
+  (version "1.0.1")
+  (date    "2026-06-01")
+
+  ;; ── Layers ──────────────────────────────────────────────────────────────────
+
+  (layer "cli"
+    (node "ari_cli" (file "test/sample/ari_cli.c")
+      (role "primary CLI entry point; reads arivular.ocfg, pushes THARAVU setters, calls engine API; train/stats subcommands for vocabulary/knowledge/graph/context ingestion (ARIVULAR_WITH_SORPAYIR + ARIVULAR_WITH_POROOL gates; added 2026-06-01"))
+    (node "demo"    (file "test/sample/demo.c")
+      (role "minimal demonstration CLI")))
+
+  (layer "public-api"
+    (node "arivular.h" (file "src/include/arivular.h")
+      (role "sole public header for consumers of ARIVULAR.dll")))
+
+  (layer "engine-core"
+    (node "cognitive_core" (file "src/cognitive_core.c")
+      (role "engine lifecycle (create/destroy) + 7-step per-request pipeline")))
+
+  (layer "internal-headers"
+    (node "arivular_internal.h" (file "src/arivular_internal.h")
+      (role "internal engine struct definition; pulls in all coordinator headers")))
+
+  (layer "coordinators"
+    (node "tharavu_coordinator"        (file "src/tharavu_coordinator.c")
+      (role "THARAVU storage lifecycle — init first, free last"))
+    (node "vocabulary_coordinator"     (file "src/vocabulary_coordinator.c")
+      (role "SORKUVAI tokenization + KANNIPPU attention encoding; pipeline step 3"))
+    (node "sorpayir_coordinator"       (file "src/sorpayir_coordinator.c")
+      (role "SORPAYIR vocabulary ingestion / .voc compilation"))
+    (node "context_coordinator"        (file "src/context_coordinator.c")
+      (role "POROOL retrieval + re-rank; pipeline step 4"))
+    (node "transformation_coordinator" (file "src/transformation_coordinator.c")
+      (role "text normalization; pipeline step 2"))
+    (node "language_detector"          (file "src/language_detector.c")
+      (role "language + script detection; pipeline step 1"))
+    (node "reasoning_engine"           (file "src/reasoning_engine.c")
+      (role "intent classification + strategy selection; pipeline step 5"))
+    (node "planning_engine"            (file "src/planning_engine.c")
+      (role "response structure planning; pipeline step 6"))
+    (node "response_generator"         (file "src/response_generator.c")
+      (role "response assembly + formatting; pipeline step 7"))
+    (node "scheduler"                  (file "src/scheduler.c")
+      (role "concurrency + request serialization"))
+    (node "memory_manager"             (file "src/memory_manager.c")
+      (role "arena allocator — session arena reset per request; persist arena engine lifetime"))
+    (node "madhiporool_coordinator"    (file "src/madhiporool_coordinator.c")
+      (role "confidence bounds + validation cortex; post step 7"))
+    (node "aarivaalan_coordinator"     (file "src/aarivaalan_coordinator.c")
+      (role "vocabulary evolution enrichment"))
+    (node "sorporool_coordinator"      (file "src/sorporool_coordinator.c")
+      (role "document semantic cognition + session cognitive-state pipeline; post step 4"))
+    (node "arivuporool_coordinator"    (file "src/arivuporool_coordinator.c")
+      (role "domain knowledge graph enrichment"))
+    (node "tool_coordinator"           (file "src/tool_coordinator.c")
+      (role "tool registration + dispatch (ESCALATE strategy path)"))
+    (node "ari_contract"               (file "src/ari_contract.c")
+      (role "module descriptor validation; CRC32 integrity check"))
+    (node "ari_crc32"                  (file "src/ari_crc32.c")
+      (role "CRC32 checksum utility")))
+
+  (layer "external-dlls"
+    (node "THARAVU.dll"      (prefix "tde_") (repo "Tharavu")
+      (role "binary storage layer — chunks, vectors, vocabulary, graphs"))
+    (node "SORKUVAI.dll"     (prefix "ve_")  (repo "Sorkuvai")
+      (role "vocabulary / tokenization / mean-pool embeddings"))
+    (node "KANNIPPU.dll"     (prefix "kn_")  (repo "KANNIPPU")
+      (role "contextual transformer encoder; loads SORKUVAI internally at kn_init"))
+    (node "POROOL.dll"       (prefix "pro_") (repo "Porool")
+      (role "context retrieval + cosine re-ranking"))
+    (node "SORPOROOL.dll"    (prefix "sp_")  (repo "SORPOROOL")
+      (role "document semantic cognition + session state pipeline"))
+    (node "MADHIPOROOL.dll"  (prefix "mp_")  (repo "MADHIPOROOL")
+      (role "confidence validation cortex"))
+    (node "ARIVUPOROOL.dll"  (prefix "avp_") (repo "ARIVUPOROOL")
+      (role "domain knowledge concept + relation graph"))
+    (node "SLispManager.dll" (prefix "slm_") (repo "Thiraviyan/Engines")
+      (role "S-expression / .ocfg parser; CLI config loading + DLL runtime data parsing")))
+
+  ;; ── Edges ───────────────────────────────────────────────────────────────────
+
+  ;; CLI → THARAVU setters (config push BEFORE arivular_create)
+  (edge (from "ari_cli") (to "THARAVU.dll")
+    (calls "tde_set_base_path" "tde_set_dim" "tde_set_hash_cap")
+    (note "caller pushes values from arivular.ocfg; DLL never reads config files"))
+
+  ;; CLI → SLispManager (config file loading — CLI permission only)
+  (edge (from "ari_cli") (to "SLispManager.dll")
+    (calls "slm_load" "slm_attr" "slm_free")
+    (note "reads arivular.ocfg only; config-file loading is CLI/App responsibility"))
+
+  ;; CLI → engine public API
+  (edge (from "ari_cli") (to "cognitive_core")
+    (calls "arivular_create" "arivular_process" "arivular_process_structured"
+           "arivular_health_check" "arivular_register_tool"
+           "arivular_get_stats" "arivular_last_error" "arivular_destroy"))
+
+  (edge (from "demo") (to "cognitive_core")
+    (calls "arivular_create" "arivular_process" "arivular_destroy"))
+
+  ;; Engine core → coordinator lifecycle
+  (edge (from "cognitive_core") (to "memory_manager")
+    (calls "ari_arena_create" "ari_arena_alloc" "ari_arena_reset" "ari_arena_destroy"))
+  (edge (from "cognitive_core") (to "tharavu_coordinator")
+    (calls "ari_tharavu_create" "ari_tharavu_init" "ari_tharavu_cleanup" "ari_tharavu_destroy"
+           "ari_tharavu_is_ready"))
+  (edge (from "cognitive_core") (to "sorpayir_coordinator")
+    (calls "ari_sorpayir_create" "ari_sorpayir_init" "ari_sorpayir_cleanup" "ari_sorpayir_destroy"))
+  (edge (from "cognitive_core") (to "vocabulary_coordinator")
+    (calls "ari_vocab_create" "ari_vocab_init" "ari_vocab_process"
+           "ari_vocab_kn_encode" "ari_vocab_destroy"))
+  (edge (from "cognitive_core") (to "context_coordinator")
+    (calls "ari_ctx_create" "ari_ctx_init" "ari_ctx_retrieve" "ari_ctx_destroy"))
+  (edge (from "cognitive_core") (to "transformation_coordinator")
+    (calls "ari_transform_create" "ari_transform_init" "ari_transform_normalize" "ari_transform_destroy"))
+  (edge (from "cognitive_core") (to "language_detector")
+    (calls "ari_lang_create" "ari_lang_detect" "ari_lang_destroy"))
+  (edge (from "cognitive_core") (to "reasoning_engine")
+    (calls "ari_reasoning_create" "ari_reasoning_init" "ari_reasoning_set_policy"
+           "ari_reasoning_classify" "ari_reasoning_destroy"))
+  (edge (from "cognitive_core") (to "planning_engine")
+    (calls "ari_planner_create" "ari_planner_init" "ari_planner_plan" "ari_planner_destroy"))
+  (edge (from "cognitive_core") (to "response_generator")
+    (calls "ari_generator_create" "ari_generator_init" "ari_generator_set_policy"
+           "ari_generator_generate" "ari_generator_destroy"))
+  (edge (from "cognitive_core") (to "scheduler")
+    (calls "ari_scheduler_create" "ari_scheduler_init" "ari_scheduler_destroy"))
+  (edge (from "cognitive_core") (to "madhiporool_coordinator")
+    (calls "ari_mp_create" "ari_mp_init" "ari_mp_evaluate" "ari_mp_destroy"))
+  (edge (from "cognitive_core") (to "aarivaalan_coordinator")
+    (calls "ari_aav_create" "ari_aav_init" "ari_aav_enrich" "ari_aav_destroy"))
+  (edge (from "cognitive_core") (to "sorporool_coordinator")
+    (calls "ari_sp_create" "ari_sp_init" "ari_sp_is_ready"
+           "ari_sp_process_session" "ari_sp_parse_doc"
+           "ari_sp_cleanup" "ari_sp_destroy"))
+  (edge (from "cognitive_core") (to "arivuporool_coordinator")
+    (calls "ari_avp_create" "ari_avp_init" "ari_avp_is_ready" "ari_avp_enrich"
+           "ari_avp_status" "ari_avp_cleanup" "ari_avp_destroy"))
+  (edge (from "cognitive_core") (to "tool_coordinator")
+    (calls "ari_tool_registry_init" "ari_tool_dispatch" "ari_tool_register"))
+  (edge (from "cognitive_core") (to "ari_contract")
+    (calls "ari_contract_validate" "ari_contract_check_compat"))
+
+  ;; cognitive_core direct THARAVU call (health-check path)
+  (edge (from "cognitive_core") (to "THARAVU.dll")
+    (calls "tde_get_base_path" "tde_open_chunks" "tde_close")
+    (note "direct calls on health-check path only; not on per-request pipeline"))
+
+  ;; cognitive_core direct SLispManager call (structured input parsing)
+  (edge (from "cognitive_core") (to "SLispManager.dll")
+    (calls "slm_parse")
+    (note "runtime data parsing of (ari:input ...) S-expression in arivular_process_structured; NOT config loading"))
+
+  ;; Coordinators → external DLLs
+  (edge (from "tharavu_coordinator")        (to "THARAVU.dll")
+    (calls "tde_init" "tde_open_chunks" "tde_open_vectors"
+           "tde_close" "tde_get_base_path" "tde_set_base_path"))
+
+  (edge (from "vocabulary_coordinator")     (to "KANNIPPU.dll")
+    (calls "kn_init" "kn_encode" "kn_shutdown")
+    (note "kn_init loads SORKUVAI internally; kn_shutdown calls ve_cleanup"))
+  (edge (from "vocabulary_coordinator")     (to "SORKUVAI.dll")
+    (calls "ve_init" "ve_process_text" "ve_get_dim" "ve_cleanup")
+    (note "called directly when KANNIPPU not available; otherwise via kn_* path"))
+
+  (edge (from "sorpayir_coordinator")       (to "SORKUVAI.dll")
+    (calls "ve_*")
+    (note "vocabulary ingestion + .voc compilation"))
+
+  (edge (from "context_coordinator")        (to "POROOL.dll")
+    (calls "pro_init" "pro_query" "pro_free_results" "pro_cleanup"))
+
+  (edge (from "sorporool_coordinator")      (to "SORPOROOL.dll")
+    (calls "sp_init" "sp_stage1" "sp_stage2" "sp_stage3"
+           "sp_parse_document" "sp_cleanup"))
+  (edge (from "sorporool_coordinator")      (to "THARAVU.dll")
+    (calls "tde_*")
+    (note "SORPOROOL sub-storage access"))
+  (edge (from "sorporool_coordinator")      (to "SLispManager.dll")
+    (calls "slm_parse")
+    (note "runtime data parsing only — no config file loading"))
+
+  (edge (from "madhiporool_coordinator")    (to "MADHIPOROOL.dll")
+    (calls "mp_init" "mp_evaluate" "mp_cleanup"))
+  (edge (from "madhiporool_coordinator")    (to "THARAVU.dll")
+    (calls "tde_*")
+    (note "MADHIPOROOL sub-storage access"))
+
+  (edge (from "arivuporool_coordinator")    (to "ARIVUPOROOL.dll")
+    (calls "avp_init" "avp_open_graph" "avp_enrich" "avp_close" "avp_cleanup"))
+  (edge (from "arivuporool_coordinator")    (to "THARAVU.dll")
+    (calls "tde_*")
+    (note "ARIVUPOROOL sub-storage access"))
+  (edge (from "arivuporool_coordinator")    (to "SLispManager.dll")
+    (calls "slm_parse")
+    (note "runtime data parsing only — no config file loading"))
+
+  ;; Internal utility
+  (edge (from "ari_contract") (to "ari_crc32")
+    (calls "ari_crc32_compute"))
+
+  ;; ── Pipeline sequence ────────────────────────────────────────────────────────
+  (pipeline "arivular_process / arivular_process_structured"
+
+    (step 1
+      (name   "language-detection")
+      (node   "language_detector")
+      (input  "raw_input_utf8")
+      (output "ari_lang_result_t")
+      (fields "lang_code" "script" "lang_confidence"))
+
+    (step 2
+      (name   "text-normalization")
+      (node   "transformation_coordinator")
+      (input  "raw_input_utf8")
+      (output "normalized_text"))
+
+    (step 3
+      (name   "vocabulary-processing")
+      (node   "vocabulary_coordinator")
+      (input  "normalized_text")
+      (output "ari_vocab_result_t")
+      (fields "token_ids" "token_count" "query_vector" "retrieval_vector" "vector_dim")
+      (optional-sub-step
+        (gate "ARIVULAR_WITH_KANNIPPU")
+        (call "ari_vocab_kn_encode")
+        (output "ari_kn_encode_result_t")
+        (note "attended_tokens replaces mean-pool query_vector when KN available"))
+      (optional-sub-step
+        (gate "avp_ready")
+        (node "arivuporool_coordinator")
+        (call "ari_avp_enrich")
+        (output "avp_sexp char[1024]")
+        (note "domain-knowledge S-expression prepended to POROOL query text before step4; token reverse-lookup via tde_vocab_reverse_lookup; word-scan fallback on query_text when no vocab hits; 0 bytes = no concepts matched")))
+
+    (step 4
+      (name   "context-retrieval")
+      (node   "context_coordinator")
+      (input  "retrieval_vector" "ctx_top_k" "ctx_min_score" "context_target")
+      (output "ari_ctx_result_t")
+      (fields "chunks" "chunk_count" "assembled" "top_score" "mean_score" "quality")
+      (post-step
+        (gate "ARIVULAR_WITH_SORPOROOL")
+        (node "sorporool_coordinator")
+        (call "ari_sp_process_session")
+        (input "input_text" "kn_result" "ctx_result" "session_id")
+        (output "ari_sp_session_result_t")
+        (fields "cognitive_state" "mp_evidence" "session_id" "stage_health" "ok")))
+
+    (step 5
+      (name   "reasoning")
+      (node   "reasoning_engine")
+      (input  "ari_vocab_result_t" "ari_ctx_result_t" "sp_cognitive_state_t")
+      (output "ari_reason_result_t")
+      (fields "intent" "strategy" "intent_confidence" "strategy_confidence")
+      (note   "cognitive_state from SORPOROOL biases strategy selection"))
+
+    (step 6
+      (name   "planning")
+      (node   "planning_engine")
+      (input  "ari_reason_result_t" "ari_ctx_result_t")
+      (output "ari_plan_result_t")
+      (fields "plan_steps" "step_count" "plan_type"))
+
+    (step 7
+      (name   "response-generation")
+      (node   "response_generator")
+      (input  "ari_plan_result_t" "ari_ctx_result_t" "ari_reason_result_t")
+      (output "response_utf8")
+      (post-step
+        (node "madhiporool_coordinator")
+        (call "ari_mp_evaluate")
+        (input "mp_evidence" "intent_confidence" "strategy_confidence" "top_score")
+        (output "ari_mp_result_t")
+        (note "adjusts final response_confidence in ari_response_meta_t"))))
+
+  ;; ── Engine lifecycle init order ──────────────────────────────────────────────
+  (lifecycle "arivular_create"
+    (order  1 "memory_manager"             "persist + session arenas created first")
+    (order  2 "tharavu_coordinator"        "data layer up; all subsystems depend on it")
+    (order  3 "sorpayir_coordinator"       "vocab training layer; requires THARAVU")
+    (order  4 "vocabulary_coordinator"     "SORKUVAI + optional KANNIPPU init")
+    (order  5 "context_coordinator"        "POROOL init; requires THARAVU + SORKUVAI embeddings")
+    (order  6 "transformation_coordinator" "pure text normalization; no external deps")
+    (order  7 "language_detector"          "pure detection; no external deps")
+    (order  8 "reasoning_engine"           "stateless; ingest policy after init")
+    (order  9 "planning_engine"            "stateless")
+    (order 10 "response_generator"         "stateless; ingest policy after init")
+    (order 11 "scheduler"                  "concurrency guard")
+    (order 12 "madhiporool_coordinator"    "validation cortex")
+    (order 13 "aarivaalan_coordinator"     "vocabulary evolution")
+    (order 14 "sorporool_coordinator"      "document cognition; requires THARAVU + POROOL up")
+    (order 15 "arivuporool_coordinator"    "domain graph; requires THARAVU up")
+    (order 16 "tool_coordinator"           "tool registry; pure in-memory")
+    (order 17 "ari_contract"               "descriptor validation; run last — validates all modules"))
+
+  (lifecycle "arivular_destroy"
+    (order "reverse of create — tharavu_coordinator freed last to avoid use-after-free"))
+
+  ;; ── Compile gates ────────────────────────────────────────────────────────────
+  (compile-gates
+    (gate "ARIVULAR_WITH_THARAVU"   (enables "tharavu_coordinator")
+      (note "without gate: SORKUVAI + POROOL must find THARAVU via PATH themselves"))
+    (gate "ARIVULAR_WITH_SLM"       (enables "slm_* calls in ari_cli and cognitive_core"))
+    (gate "ARIVULAR_WITH_KANNIPPU"  (enables "vocabulary_coordinator kn_* path"))
+    (gate "ARIVULAR_WITH_SORPOROOL" (enables "sorporool_coordinator sp_* path"))
+    (gate "ARIVULAR_WITH_MADHIPOROOL" (enables "madhiporool_coordinator mp_* path"))
+    (gate "ARIVULAR_WITH_AARIVAALAN"  (enables "aarivaalan_coordinator"))
+    (gate "ARIVULAR_WITH_ARIVUPOROOL" (enables "arivuporool_coordinator avp_* path"))
+    (gate "ARIVULAR_WITH_SORPAYIR"    (enables "sorpayir_coordinator voc ingestion path; ari_cli train vocabulary / knowledge / semantic modes")
+      (note "CLI-only gates added 2026-06-01"))
+    (gate "ARIVULAR_WITH_POROOL"      (enables "context_coordinator pro_* path; ari_cli train context mode")))
+
+  ;; ── DLL Interfaces — inputs, types, outputs, types ──────────────────────────
+  ;;
+  ;; Each (dll-interface ...) block describes what ARIVULAR (or its coordinators)
+  ;; passes INTO a DLL and what it receives BACK, with concrete C types.
+  ;; Coordinator = the .c file inside ARIVULAR that wraps the DLL.
+
+  (dll-interface "THARAVU.dll"
+    (coordinator "tharavu_coordinator.c" "madhiporool_coordinator.c"
+                 "arivuporool_coordinator.c" "sorporool_coordinator.c")
+
+    (call "tde_set_base_path"
+      (in  (path  "const char *"  "absolute or relative root for all .odat/.ovec/.ovoc files"))
+      (out (none)))
+
+    (call "tde_set_dim"
+      (in  (dim   "int"           "vector dimension; must match ingested embeddings"))
+      (out (none)))
+
+    (call "tde_set_hash_cap"
+      (in  (cap   "int"           "hash table capacity for vocab index"))
+      (out (none)))
+
+    (call "tde_get_base_path"
+      (in  (none))
+      (out (path  "const char *"  "current base path string; pointer into DLL static")))
+
+    (call "tde_open_odat"
+      (in  (logical_name "const char *"  "e.g. 'sorporool.relationships', 'porool.chunks'"))
+      (out (handle       "tde_handle_t"  "opaque file handle; NULL on failure")))
+
+    (call "tde_open_ovoc"
+      (in  (logical_name "const char *"  "e.g. 'general.english'"))
+      (out (handle       "tde_handle_t"  "opaque vocab file handle; NULL on failure")))
+
+    (call "tde_col_count"
+      (in  (handle "tde_handle_t"))
+      (out (count  "int"           "number of columns in the table")))
+
+    (call "tde_col_name"
+      (in  (handle "tde_handle_t") (col "int"  "0-based column index"))
+      (out (name   "const char *"  "column name; owned by DLL")))
+
+    (call "tde_find_ids"
+      (in  (handle   "tde_handle_t")
+           (col_name "const char *"  "column to search")
+           (value    "const char *"  "match string")
+           (ids_out  "int *"         "caller-provided int[] to receive row IDs")
+           (max      "int"           "capacity of ids_out array"))
+      (out (count    "int"           "number of matching rows written into ids_out")))
+
+    (call "tde_update_float32"
+      (in  (handle  "tde_handle_t")
+           (row_id  "int"    "row ID from tde_find_ids")
+           (col     "int"    "0-based column index")
+           (value   "float"))
+      (out (none)))
+
+    (call "tde_save_logical"
+      (in  (handle       "tde_handle_t")
+           (logical_name "const char *"))
+      (out (none)))
+
+    (call "tde_close"
+      (in  (handle "tde_handle_t"))
+      (out (none)))
+
+    (call "tde_vocab_reverse_lookup"
+      (in  (handle   "tde_handle_t"  "ovoc handle from tde_open_ovoc")
+           (token_id "uint32_t"      "token ID from ve_process_text / kn_encode output")
+           (wlen_out "uint16_t *"    "byte length of the returned word string"))
+      (out (word     "const char *"  "pointer into DLL-owned buffer; NULL if OOV or invalid")))
+
+    (call "tde_version_major / tde_version_minor"
+      (in  (none))
+      (out (version "int")))
+  )
+
+  (dll-interface "SORKUVAI.dll"
+    (coordinator "vocabulary_coordinator.c" "sorpayir_coordinator.c")
+
+    (call "ve_init"
+      (in  (vocab_logical_name "const char *"  "e.g. 'general.english'")
+           (ini_path           "const char *"  "deprecated 2026-05-30; pass NULL"))
+      (out (rc "int"  "VE_OK=0 on success")))
+
+    (call "ve_process_text"
+      (in  (utf8_text  "const char *"   "normalized input text"))
+      (out (ids_out    "uint32_t **"    "DLL-allocated token ID array; caller frees with ve_free_ids")
+           (count_out  "int *"          "number of token IDs produced")
+           (rc         "int"            "VE_OK=0 on success")))
+
+    (call "ve_get_vector"
+      (in  (token_id  "uint32_t"        "a single token ID from ve_process_text")
+           (vec_out   "float *"         "caller-allocated float[dim] to receive the embedding")
+           (dim       "int"             "embedding dimension"))
+      (out (rc        "int"             "VE_OK=0; non-zero = OOV or error")))
+
+    (call "ve_free_ids"
+      (in  (ids "uint32_t *"  "array returned by ve_process_text"))
+      (out (none)))
+
+    (call "sk_get_dim  (ve_get_dim alias)"
+      (in  (none))
+      (out (dim "int"  "current embedding dimension (e.g. 64)")))
+
+    (call "sk_vocab_size"
+      (in  (none))
+      (out (size "unsigned int"  "number of terms in the loaded vocabulary")))
+
+    (call "ve_cleanup"
+      (in  (none))
+      (out (none)))
+  )
+
+  (dll-interface "KANNIPPU.dll"
+    (coordinator "vocabulary_coordinator.c")
+    (note "kn_init loads THARAVU + SORKUVAI DLLs internally; kn_shutdown calls ve_cleanup")
+
+    (call "kn_init"
+      (in  (cfg "const kn_config_t *"
+                (fields
+                  (vocab_logical_name  "const char *"  "e.g. 'general.english'")
+                  (tharavu_dll_path    "const char *"  "absolute path to tharavu.dll (R33 module-relative)")
+                  (sorkuvai_dll_path   "const char *"  "absolute path to sorkuvai.dll (R33 module-relative)")
+                  (ini_path            "const char *"  "deprecated; NULL")
+                  (embedding_dim       "int"           "0 = derive from SORKUVAI after ve_init")
+                  (log_fn              "void(*)(int,const char*,void*)"  "log bridge callback"))))
+      (out (rc "int"  "KN_OK=0 on success")))
+
+    (call "kn_context_embed"
+      (in  (token_ids   "const uint32_t *"  "token ID array from ve_process_text")
+           (count        "int"              "number of tokens")
+           (vec_out      "float *"          "caller-allocated float[dim]; receives attended embedding")
+           (dim          "int"              "embedding dimension")
+           (scratch      "kn_arena_t *"     "scratch arena from kn_scratch_acquire"))
+      (out (rc           "int"              "KN_OK=0 on success; vec_out populated")))
+
+    (call "kn_encode  (used by ari_vocab_kn_encode)"
+      (in  (token_ids   "const uint32_t *")
+           (count        "int")
+           (attended_out "float *"          "caller-allocated float[dim]; attended sequence output")
+           (weights_out  "float *"          "caller-allocated float[count]; attention weights per token")
+           (dim          "int"))
+      (out (rc           "int"              "KN_OK=0")))
+
+    (call "kn_scratch_acquire / kn_scratch_release"
+      (in  (none))
+      (out (arena "kn_arena_t *"  "thread-local scratch arena; return via kn_scratch_release")))
+
+    (call "kn_dim"
+      (in  (none))
+      (out (dim "int"  "transformer output dimension")))
+
+    (call "kn_shutdown"
+      (in  (none))
+      (out (none  "also calls ve_cleanup internally")))
+  )
+
+  (dll-interface "POROOL.dll"
+    (coordinator "context_coordinator.c")
+
+    (call "porool_config_defaults"
+      (in  (cfg "porool_config_t *"  "zero-filled struct to populate with defaults"))
+      (out (none)))
+
+    (call "porool_create"
+      (in  (cfg "const porool_config_t *"
+                (fields
+                  (segment "const char *"  "target segment e.g. 'ALL', 'db', 'db.table'"))))
+      (out (handle "porool_t *"  "opaque retrieval context; NULL on failure")))
+
+    (call "porool_dim"
+      (in  (handle "porool_t *"))
+      (out (dim    "int"  "embedding dimension matching SORKUVAI")))
+
+    (call "porool_embed_query"
+      (in  (handle       "porool_t *")
+           (query_text   "const char *"  "raw query text; POROOL tokenizes internally"))
+      (out (embedding    "float **"      "DLL-allocated float[dim]; caller frees with porool_free")
+           (dim_out      "int *"         "dimension of the returned vector")
+           (rc           "int"           "0 on success")))
+
+    (call "porool_retrieve_target"
+      (in  (handle    "porool_t *")
+           (embedding "float *"        "query vector float[dim] from vocab_coordinator or porool_embed_query")
+           (target    "const char *"   "'ALL', 'db', or 'db.table' segment filter")
+           (top_k     "int"            "max chunks to return"))
+      (out (results   "SearchResult *" "DLL-allocated array[count]; caller frees with porool_free_results")
+           (count_out "int *"          "number of results returned")))
+
+    (type "SearchResult"
+      (field (id               "uint32_t"    "chunk row ID"))
+      (field (score            "float"       "cosine similarity score [0..1]"))
+      (field (text             "char *"      "chunk text content"))
+      (field (source           "char *"      "source document name"))
+      (field (chunk_id         "char *"      "stable chunk identifier"))
+      (field (concept          "char *"      "primary concept tag"))
+      (field (section          "char *"      "document section"))
+      (field (type             "char *"      "'definition', 'example', 'procedure', …"))
+      (field (tags             "char *"      "comma-separated tags"))
+      (field (importance       "char *"      "'high' | 'medium' | 'low'"))
+      (field (related_concepts "char *"      "comma-separated related concept names")))
+
+    (call "porool_rerank_query"
+      (in  (handle  "porool_t *")
+           (results "SearchResult *"  "array from porool_retrieve_target; mutated in-place")
+           (count   "int")
+           (query   "const char *"   "original query text for keyword re-rank"))
+      (out (none  "results array sorted descending by adjusted score")))
+
+    (call "porool_free_results"
+      (in  (results "SearchResult *") (count "int"))
+      (out (none)))
+
+    (call "porool_free"
+      (in  (ptr "char *"  "any DLL-allocated pointer e.g. from porool_embed_query"))
+      (out (none)))
+  )
+
+  (dll-interface "SORPOROOL.dll"
+    (coordinator "sorporool_coordinator.c")
+
+    (call "sp_init"
+      (in  (none  "THARAVU + POROOL pre-configured by host ARIVULAR via setters"))
+      (out (rc    "int"  "0 on success")))
+
+    (call "sp_stage1 / sp_stage2 / sp_stage3  (via ari_sp_process_session)"
+      (in  (session_id  "const char *"              "resolved session identifier")
+           (input_text  "const char *"              "normalized query text (step 2 output)")
+           (kn_result   "const ari_kn_encode_result_t *"
+                        "KANNIPPU output (attended_tokens, attention_weights); NULL = skip")
+           (ctx_result  "const ari_ctx_result_t *"  "POROOL retrieval output; NULL = skip"))
+      (out (result      "ari_sp_session_result_t"
+                        (fields
+                          (cognitive_state  "sp_cognitive_state_t"
+                            (fields
+                              (session_id            "char[64]")
+                              (entity_count          "unsigned")
+                              (relationship_count    "unsigned")
+                              (contradiction_count   "unsigned")
+                              (workflow_count        "unsigned")
+                              (mean_confidence       "float")
+                              (retrieval_confidence  "float")
+                              (steps_blocked         "unsigned")
+                              (steps_complete        "unsigned")
+                              (state_sexp            "char[]"  "S-expression serialization of full state")))
+                          (mp_evidence      "ari_sp_mp_evidence_t"
+                            (fields
+                              (mean_session_confidence  "float")
+                              (retrieval_top_score      "float")
+                              (plan_coherence_ratio     "float")
+                              (contradiction_count      "unsigned")
+                              (policy_violation_count   "unsigned")))
+                          (session_id    "char[64]")
+                          (stage_health  "int[3]"  "0=ok per stage")
+                          (ok            "int"     "1=all stages ok; 0=degraded")))))
+
+    (call "sp_parse_document  (via ari_sp_parse_doc)"
+      (in  (text    "const char *"  "UTF-8 document text")
+           (len     "size_t"        "byte length")
+           (out_buf "char *"        "caller-allocated buffer for serialized S-expression")
+           (out_cap "size_t"        "buffer capacity"))
+      (out (rc      "int"           "SP_OK=0; negative = SP_ERR_*")
+           (result  "ari_sp_parse_result_t"
+                    (fields
+                      (segment_count  "unsigned"  "clauses segmented")
+                      (node_count     "unsigned"  "S-expression nodes")
+                      (avg_confidence "float")
+                      (doc_type_label "char[32]"  "inferred type e.g. 'contract'")
+                      (reason         "char[192]" "error detail or empty on success")))))
+  )
+
+  (dll-interface "MADHIPOROOL.dll"
+    (coordinator "madhiporool_coordinator.c")
+
+    (call "mp_create / mp_init"
+      (in  (min_context_score "float"  "minimum acceptable context score")
+           (min_chunk_count   "int"    "minimum acceptable chunk count"))
+      (out (ctx  "mp_ctx_t *"  "opaque validation context; NULL on failure")))
+
+    (call "mp_evaluate_confidence"
+      (in  (mp  "mp_ctx_t *")
+           (ie  "mp_intent_evidence_t"
+                (fields
+                  (confidence          "float"  "intent classification confidence")
+                  (intent_class        "int"    "intent enum value")
+                  (strategy_confidence "float")
+                  (strategy_class      "int"    "strategy enum value")))
+           (ce  "mp_ctx_evidence_t"
+                (fields
+                  (top_score     "float")
+                  (mean_score    "float")
+                  (chunk_count   "int")
+                  (valid         "int")
+                  (context_chars "int"))))
+      (out (conf "mp_conf_t"
+                 (fields
+                   (total  "float"    "composite confidence score [0..1]")
+                   (reason "char[]"   "human-readable confidence breakdown string")))))
+
+    (call "mp_validate_context_evidence"
+      (in  (mp         "mp_ctx_t *")
+           (ce         "mp_ctx_evidence_t")
+           (min_score  "float")
+           (min_chunks "int"))
+      (out (verdict  "mp_verdict_t"  "MP_PASS | MP_WARN | MP_REJECT")
+           (report   "mp_validation_report_t"
+                     (fields
+                       (verdict        "mp_verdict_t")
+                       (confidence     "float")
+                       (reason         "char[]")
+                       (recommendation "char[]")))))
+
+    (call "mp_validate_plan"
+      (in  (mp    "mp_ctx_t *")
+           (pd    "mp_plan_desc_t"
+                  (fields
+                    (mode             "int"    "plan mode enum")
+                    (step_count       "int")
+                    (total_confidence "float")
+                    (include_sources  "int")
+                    (context_required "int")))
+           (ce    "mp_ctx_evidence_t"))
+      (out (verdict "mp_verdict_t") (report "mp_validation_report_t")))
+
+    (call "mp_validate_semantic_consistency"
+      (in  (mp  "mp_ctx_t *")
+           (a   "mp_module_compat_t"
+                (fields
+                  (valid             "int")
+                  (vector_dimension  "unsigned")
+                  (has_vectors       "int")
+                  (embedding_model_id "char[]")
+                  (module_name       "char[]")))
+           (b   "mp_module_compat_t"))
+      (out (verdict "mp_verdict_t") (report "mp_validation_report_t")))
+
+    (call "mp_validate_recovery"
+      (in  (mp                 "mp_ctx_t *")
+           (budget             "mp_cognition_budget_t"
+                               (fields (max_retries "int") (consumed "int")))
+           (ctx_before         "mp_ctx_evidence_t"  "context quality before retry")
+           (ctx_after          "mp_ctx_evidence_t"  "context quality after retry")
+           (relaxed_threshold  "float")
+           (original_threshold "float"))
+      (out (verdict "mp_verdict_t") (report "mp_validation_report_t")))
+
+    (call "mp_enforce_bounds"
+      (in  (mp        "mp_ctx_t *")
+           (budget    "mp_cognition_budget_t")
+           (ctx_ready "int"  "1 if POROOL is available"))
+      (out (rc        "int"  "0=proceed; -1=deny retry")))
+
+    (call "mp_destroy"
+      (in  (ctx "mp_ctx_t *"))
+      (out (none)))
+  )
+
+  (dll-interface "ARIVUPOROOL.dll"
+    (coordinator "arivuporool_coordinator.c")
+
+    (call "avp_config_defaults"
+      (in  (cfg "avp_config_t *"))
+      (out (none)))
+
+    (call "avp_init"
+      (in  (cfg "const avp_config_t *"
+                (fields
+                  (domain_graph "const char *"  "logical graph name e.g. 'general.knowledgegraph'")
+                  (log_level    "int"))))
+      (out (ctx "avp_ctx_t *"  "opaque domain graph context; NULL on failure")))
+
+    (call "avp_version"
+      (in  (none))
+      (out (version "const char *"  "DLL version string; owned by DLL")))
+
+    (call "avp_is_ready"
+      (in  (ctx "avp_ctx_t *"))
+      (out (ready "int"  "1 if graph loaded and queryable")))
+
+    (call "avp_concept_count"
+      (in  (ctx "avp_ctx_t *"))
+      (out (count "int"  "total concept nodes in loaded graph")))
+
+    (call "avp_relation_count"
+      (in  (ctx "avp_ctx_t *"))
+      (out (count "int"  "total relation edges in loaded graph")))
+
+    (call "avp_concept_type"
+      (in  (ctx  "avp_ctx_t *")
+           (word "const char *"  "concept name to look up (lowercase)"))
+      (out (type_id "int"  "concept type ID >= 0 if known; -1 if not in graph")))
+
+    (call "avp_node_type_name"
+      (in  (type_id "uint32_t"  "concept type ID from avp_concept_type"))
+      (out (name    "const char *"  "human-readable type label e.g. 'ACTION', 'RESOURCE', 'OBJECT'")))
+
+    (call "avp_get_is_a"
+      (in  (ctx   "avp_ctx_t *")
+           (word  "const char *"  "concept name")
+           (out   "char[][128]"   "caller-allocated array to receive IS_A target strings")
+           (max   "int"           "capacity of out array"))
+      (out (count "int"  "number of IS_A relations written; 0 if none")))
+
+    (call "avp_get_requires"
+      (in  (ctx   "avp_ctx_t *")
+           (word  "const char *")
+           (out   "char[][128]")
+           (max   "int"))
+      (out (count "int"  "number of REQUIRES relations written")))
+
+    (call "avp_get_has"
+      (in  (ctx   "avp_ctx_t *")
+           (word  "const char *")
+           (out   "char[][128]")
+           (max   "int"))
+      (out (count "int"  "number of HAS relations written")))
+
+    (call "avp_get_recoveries"
+      (in  (ctx   "avp_ctx_t *")
+           (word  "const char *")
+           (out   "char[][128]")
+           (max   "int"))
+      (out (count "int"  "number of RECOVERS_VIA relations written")))
+
+    (call "ari_avp_enrich  (coordinator wrapper — calls avp_concept_type / avp_get_* per token)"
+      (in  (engine      "arivular_engine_t *"   "full engine; coordinator reads engine->arivuporool")
+           (token_ids   "const uint32_t *"      "token ID array from vocabulary step")
+           (token_count "int")
+           (query_text  "const char *"          "normalized query text; word-scan fallback when vocab lookup yields no concepts"))
+      (out (out_sexp    "char *"                "caller-allocated buffer; receives (domain-knowledge (concept ...) ...) S-expression")
+           (out_cap     "int"                   "buffer capacity in bytes (capped at 1024 internally by coordinator)")
+           (rc          "int"                   "bytes written (>=0); 0 = no concepts matched or disabled")))
+
+    (call "avp_shutdown"
+      (in  (ctx "avp_ctx_t *"))
+      (out (none)))
+  )
+
+  (dll-interface "SLispManager.dll"
+    (note "slm_load is CLI/App only; slm_parse is DLL data-processing permission")
+
+    (call "slm_load  [CLI only: ari_cli.c]"
+      (in  (path "const char *"  "filesystem path to .ocfg file"))
+      (out (tree "slm_node_t *"  "parsed S-expression tree; NULL on failure; caller frees with slm_free")))
+
+    (call "slm_parse  [DLL data permission: cognitive_core, sorporool_coordinator, arivuporool_coordinator]"
+      (in  (sexp_str "const char *"  "S-expression string already in memory (e.g. ari:input block, state_sexp)"))
+      (out (tree     "slm_node_t *"  "parsed tree; NULL on failure")))
+
+    (call "slm_attr"
+      (in  (tree "slm_node_t *")  (key "const char *"  "attribute name"))
+      (out (value "const char *"  "attribute value string; owned by tree")))
+
+    (call "slm_free"
+      (in  (tree "slm_node_t *"))
+      (out (none)))
+  )
+
+  ;; ── Design invariants ────────────────────────────────────────────────────────
+  (invariants
+    (invariant "dll-values-only"
+      (rule "DLLs never call slm_load() or read any config file")
+      (rule "Only CLIs (ari_cli, porool.exe, sorpayir.exe) and THIRAVIYAN call slm_load()")
+      (rule "DLLs may call slm_parse() for runtime data parsing of already-loaded S-expressions"))
+    (invariant "tharavu-setters"
+      (rule "Caller pushes tde_set_base_path / tde_set_dim / tde_set_hash_cap BEFORE arivular_create()")
+      (rule "THARAVU compiled-in default for g_base_path is './data' — caller must override for deployment"))
+    (invariant "one-engine-per-process"
+      (rule "SORKUVAI and KANNIPPU are process-global singletons")
+      (rule "arivular_create() enforces single-instance via atomic s_engine_count"))
+    (invariant "arena-ownership"
+      (rule "session_arena reset (not freed) between requests — O(1) allocation, zero heap fragmentation")
+      (rule "persist_arena lives for engine lifetime")))
+
+)

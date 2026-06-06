@@ -70,3 +70,181 @@
 {"ts":"2026-05-25T14:08:00Z","session":"FINAL-AUDIT-2026-05-25","event":"CLASSIFIED_FINDINGS","detail":"Classified findings — CRITICAL: none. HIGH: none. MEDIUM: M-01 (cognitive_state S-expression simplified — entity salience not surfaced, only session/contradictions/steps_blocked/policy_violations/step_sequence — entities in THARAVU not in plan output). LOW: L-01 (meta.used_kanippu absent from ari_response_meta_t; KANNIPPU lane tracked internally only), L-02 (F-07 root: porool.c:423 ve_init still called; idempotent but root risk), L-03 (step_sequence monotonicity requires THARAVU). OPEN_GAP: OG-01 (AARIVAALAN-API-GAP), OG-02 (KANNIPPU Stage 2 text norm not exported)."}
 {"ts":"2026-05-25T14:09:00Z","session":"FINAL-AUDIT-2026-05-25","event":"AUDIT_COMPLETE","verdict":"OPERATIONAL AS COGNITIVE TASK INTELLIGENCE — PARALLEL PIPELINE","detail":"All CRITICAL conditions satisfied at source-verification level: KANNIPPU Lane A (kn_encode attention-weighted vector) confirmed wired to POROOL Lane B; ari_sp_process_session() receives both lanes; (cognitive_state ...) confirmed in plan output; AD-W01 resolved; no CRITICAL or HIGH findings; all previously resolved findings HOLDING. Two recommended post-v1.0.0 enhancements: M-01 (entity salience in S-expression), L-01 (meta.used_kanippu in public API). FinalAudit.MD written; Description.MD updated to v1.0.0 parallel pipeline state."}
 {"ts":"2026-05-25T14:10:00Z","session":"FINAL-AUDIT-2026-05-25","event":"DOCUMENTS_WRITTEN","detail":"Three outputs produced: (1) FinalAudit.MD — full structured audit report covering Sections 1-8 of FINAL_AUDIT_DIRECTIVE.md, classified findings, verdict with rationale. (2) Description.MD — updated: version 0.1.0→1.0.0, pipeline diagram updated to parallel architecture, KANNIPPU section expanded with transformer details (kn_encode/kn_token_similarity/kn_token_attention/kn_sequence_similarity/kn_dot_product), POROOL R31 resolved, AARIVAALAN AD-W01 resolved, open issues table updated, status summary updated to v1.0.0 final audit. (3) actionslog.jsonl — this session appended."}
+
+=====================================
+DATE: 2026-05-28
+DIRECTIVE: CORPUS PATH FIX
+STATUS: COMPLETE
+REPOS: Z:\._repos\ARIVULAR, Z:\._repos\Thiraviyan
+
+ROOT CAUSE (3-part):
+  1. ARIVULAR build/knowledge/porool/chunks.odat contained test corpus
+     (NERF.txt, MASTER SERVICES AGREEMENT.txt, llm_conversational_vocabulary_training.txt)
+     from docs/training_Samples/ � NOT the operational RPA corpus.
+  2. THARAVU global data_dir = "./data" (from tharavu.ini), so
+     tde_open_odat("porool.chunks") resolved to ./data/porool/chunks.odat
+     which did NOT exist in ARIVULAR build � POROOL found 0 chunks.
+  3. Thiraviyan: data/tharavu.sxp and data/porool.sxp missing from bin dir
+     causing porool_create to fail ("context retrieval degraded").
+
+FILES CHANGED:
+  Z:\._repos\ARIVULAR\build\knowledge\porool\chunks.odat  REPLACED � operational corpus
+  Z:\._repos\ARIVULAR\build\knowledge\porool\chunks.ovec  REPLACED � operational vectors
+  Z:\._repos\ARIVULAR\build\data\porool\chunks.odat       CREATED � operational corpus (THARAVU data_dir path)
+  Z:\._repos\ARIVULAR\build\data\porool\chunks.ovec       CREATED � operational vectors (THARAVU data_dir path)
+  Z:\._repos\Thiraviyan\data\tharavu.sxp                  CREATED � data_dir="./data" for all THARAVU tables
+  Z:\._repos\Thiraviyan\data\porool.sxp                   CREATED � data_dir="./data" + source_weights for RPA
+  Z:\._repos\Thiraviyan\Thiraviyan.csproj                 UPDATED � data\tharavu.sxp and data\porool.sxp as Content items
+  Z:\._repos\Thiraviyan\bin\Debug\net10.0-windows\data\tharavu.sxp  COPIED (bin)
+  Z:\._repos\Thiraviyan\bin\Debug\net10.0-windows\data\porool.sxp   COPIED (bin)
+
+CORPUS SOURCE: C:\Users\findj\Downloads\arivular_training_data\ (16 files, operational + RPA)
+
+VERIFICATION:
+  arivular.exe --ctx-ini porool.sxp query "Log in to invoice portal..."
+  strategy=retrieval  context=5 chunk(s)  top=0.701  conf=0.81
+  Plan steps include: error_recovery (RPA), ui_automation (RPA), procurement
+  No NERF / MSA / conversational-AI content in output.
+=====================================
+
+=====================================
+DATE: 2026-05-28
+DIRECTIVE: SORPAYIR Graph Training Extension
+STATUS: COMPLETE
+REPO: Z:\._repos\SORPAYIR
+VERSION: 1.1.0 -> 1.2.0
+FILES CHANGED:
+  src/include/sorpayir.h  UPDATED � graph API added; SorpayirConfig extended; new error codes
+  src/sorpayir_ctx.h      UPDATED � GNode/GEdge accumulator fields in SorpayirCtx
+  src/sorpayir.c          UPDATED � full graph implementation (ingest/load/write/stats)
+  src/tools/main.c        UPDATED � graph/inspect subcommands; extended stats
+  CMakeLists.txt          UPDATED � THARAVU src/include forced via compile option
+  SORPAYIR.sexp           UPDATED � version 1.2.0, graph capabilities, CLI section
+
+PREREQUISITES FIXED:
+  Z:\._repos\Tharavu\src\ogph.c        � added THARAVU_API THARAVU_CALL to tgph_* definitions
+  Z:\._repos\Tharavu\src\ogph_builder.c � added THARAVU_API THARAVU_CALL to tgph_builder_* definitions
+  Z:\._repos\Tharavu\src\tharavu.def   � created export definition file for MinGW linker
+  Z:\._repos\Tharavu\CMakeLists.txt    � added .def file to LINK_FLAGS
+  Z:\._repos\Sorkuvai\src\include\tharavu_dll.h � updated to current THARAVU version (was stale, missing OGPH)
+  Z:\._repos\Sorkuvai\src\include\ogph.h        � copied from THARAVU
+  Z:\._repos\Sorkuvai\src\include\ogph_builder.h � copied from THARAVU
+
+NEW CAPABILITIES:
+  sorpayir_ingest_concepts_json/csv
+  sorpayir_ingest_relations_csv
+  sorpayir_ingest_concept/relation (programmatic)
+  sorpayir_load_ogph / sorpayir_write_ogph (+ _logical variants)
+  sorpayir_graph_node_count / edge_count / stats
+  CLI: sorpayir graph -j/-c/-r -o/-O [--sxp]
+  CLI: sorpayir inspect -g/-G [--sxp]
+  CLI: sorpayir stats extended for .ogph
+
+TRAINING COVERAGE:
+  .OVOC -> SORKUVAI      (vocabulary � existing)
+  .OGPH -> SORPOROOL     (semantic graph training data � new)
+  .OGPH -> ARIVUPOROOL   (knowledge graph � new)
+
+VERIFICATION:
+  sorpayir graph -c concepts.csv -r relations.csv -o test.ogph : 6 nodes 4 edges written
+  sorpayir inspect -g test.ogph : node/edge type counts correct
+  sorpayir stats -v english.ovoc : OVOC path unchanged
+
+DLL COPIED TO:
+  Z:\._repos\ARIVULAR\build\sorpayir.dll
+  Z:\._repos\Thiraviyan\bin\Debug\net10.0-windows\sorpayir.dll
+=====================================
+
+=====================================
+DATE: 2026-05-28
+DIRECTIVE: ECOSYSTEM.sexp Generation
+STATUS: COMPLETE
+FILE: Z:\._repos\Thiraviyan\ECOSYSTEM.sexp
+MODULES INCLUDED:
+  THARAVU     v1.1    active (ogph.c+ogph_builder.c now exported)
+  SORKUVAI    v1.0.0  active
+  SORPAYIR    v1.2.0  active (updated from 1.1.0 � graph extension complete)
+  POROOL      no-version-define  active
+  KANNIPPU    v1.0.0  active
+  MADHIPOROOL v1.0.0  active
+  AARIVAALAN  v1.0.0  active
+  SORPOROOL   v2.0.0  active
+  ARIVUPOROOL v1.0.0  active
+  ARIVULAR    v1.0.0  active
+  THIRAVIYAN  v1.0.0  active
+
+UPDATES FROM PRIOR AUDIT:
+  - THARAVU version corrected: 1.0 -> 1.1 (per THARAVU.sexp)
+  - SORPAYIR version corrected: 1.1.0 -> 1.2.0 (graph extension complete)
+  - ARIVULAR version corrected: 1.1.0 -> 1.0.0 (per ARIVULAR.sexp)
+  - CORPUS-PATH finding marked RESOLVED
+  - SORPOROOL-PIPELINE-UNWIRED finding added (CRITICAL/open)
+  - Knowledge graph workflow section added
+  - Resolved issues since last audit documented
+
+OPEN FINDINGS RECORDED: SORPOROOL-PIPELINE-UNWIRED R20 R12 R7
+RESOLVED FINDINGS: CORPUS-PATH R21 R16 R35
+=====================================
+
+=====================================
+DATE: 2026-05-30
+DIRECTIVE: HEALTH_CHECK_DIAGNOSTIC
+STATUS: COMPLETE
+REPO: Z:\._repos\ARIVULAR
+
+STEP 1 — HEALTH CHECK OUTPUT (from health_out.txt, log level 3):
+  [WARN][vocab] KANNIPPU init failed (-1) — falling back to direct SORKUVAI init
+  [INFO][core]  ecosystem health: ecosystem healthy (9 module(s) validated)
+  [WARN][core]  reasoning.intent_keywords not found — domain intent keyword table empty
+  [INFO][core]  engine ready — tharavu=ok sorpayir=inactive vocab=ok ctx=ok
+                kanippu=builtin madhiporool=ok aarivaalan=ok sorporool=ok
+                arivuporool=ok health_coverage=9/10
+
+STEP 2 — COORDINATOR LIST (cognitive_core.c health_coverage formula):
+  Denominator hardcoded = 10. Numerator = 1 (ARIVULAR always) +
+  desc_sorkuvai + desc_porool + desc_madhiporool + desc_aarivaalan +
+  desc_kannippu + desc_tharavu + desc_sorpayir + desc_sorporool + desc_arivuporool
+  (each +1 only if .magic == ARI_CONTRACT_MAGIC after ari_descriptor_finalize()).
+
+  KEY FINDING: desc_kannippu is only finalized inside:
+    if (ari_vocab_has_kanippu(e->vocab)) { ... ari_descriptor_finalize(...) }
+    (cognitive_core.c:442-461)
+  Because kn_init() returned non-zero, vc->kanippu_ready=0, ari_vocab_has_kanippu()
+  returns false → desc_kannippu.magic NEVER SET → not counted.
+
+  KEY NON-FINDING: desc_sorpayir IS finalized even when inactive.
+    ari_sorpayir_init() returns 0 when voc_path=NULL && csv_path=NULL
+    (sorpayir_coordinator.c:64-66) → descriptor finalized → counted → sorpayir=inactive
+    is operational status only, not a contract-layer gap.
+
+10TH MODULE
+  Name: KANNIPPU
+  Status: not-validated (descriptor magic unset)
+  Reason: kn_init() returned -1 at vocabulary_coordinator.c:153; fallback to SORKUVAI.
+          ari_vocab_has_kanippu() → false → desc_kannippu never finalized.
+          health_coverage denominator = 10, 9 descriptors have ARI_CONTRACT_MAGIC,
+          KANNIPPU's does not → 9/10.
+
+KANNIPPU STATUS
+  init failed (-1)
+  Deadlock resolved: NO — kn_init() still returning error in current build.
+  System is functional via SORKUVAI direct-init fallback (vocab=ok, dim=64).
+  R35 was marked RESOLVED 2026-05-24 per actionslog; regression present in current
+  build as of 2026-05-30 health_out.txt. Prior PARALLEL-PIPELINE session noted
+  kn_init DLL dependency chain; R33 module-relative path fix is in source
+  (vocabulary_coordinator.c:50-102) but kn_init still fails at runtime.
+
+RECOMMENDED ACTION
+  Investigate kn_init() failure — three possible causes:
+  1. kannippu.dll missing or not loadable from its own module directory.
+  2. kannippu.dll fails to find tharavu.dll or sorkuvai.dll (R33 path resolution
+     may not work from the kn_init call inside vocabulary_coordinator context).
+  3. kn_init internal error after DLL loads (dim mismatch, THARAVU table missing).
+  To diagnose: set log level 4, check for Windows DLL load errors (GetLastError),
+  or run arivular.exe under Dependency Walker / Process Monitor to see which DLL
+  fails to load. health_coverage=9/10 is ACCEPTABLE for current operation —
+  SORKUVAI fallback is fully functional. Fix before any KANNIPPU transformer
+  (kn_encode / kn_context_embed) capability claims are made at runtime.
+
+OPEN AFTER THIS SESSION: KANNIPPU-INIT-REGRESSION (kn_init failure, R33 DLL path)
+=====================================

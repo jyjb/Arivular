@@ -5,6 +5,10 @@
  * so we can capture per-chunk scores for quality assessment.  All heap
  * memory allocated by Porool is freed before returning; results are copied
  * into the caller's arena.
+ *
+ * Each ari_ctx_coord_t owns one porool_t instance, created at ari_ctx_init()
+ * and destroyed at ari_ctx_cleanup().  SORKUVAI is ref-counted inside
+ * porool.c and shared across all concurrent instances in the process.
  */
 #include "include/context_coordinator.h"
 #include "include/logger.h"
@@ -24,7 +28,9 @@ struct ari_ctx_coord {
     int                    initialized;
     int                    vector_dim;   /* porool_dim() captured at init time */
     ari_ctx_query_params_t defaults;
-    char                   config_path[256];
+#if PR_AVAILABLE
+    porool_t              *porool;       /* owned instance */
+#endif
 };
 
 /* ── Lifecycle ───────────────────────────────────────────────────────────── */
@@ -41,24 +47,34 @@ ari_ctx_coord_t *ari_ctx_create(void) {
 
 void ari_ctx_destroy(ari_ctx_coord_t *cc) { free(cc); }
 
-int ari_ctx_init(ari_ctx_coord_t *cc, const char *config_path) {
+int ari_ctx_init(ari_ctx_coord_t *cc, const char *config_path,
+                  const char *segment_name, const char *phrasing_root) {
     if (!cc) return -1;
-    if (config_path)
-        strncpy(cc->config_path, config_path, sizeof(cc->config_path) - 1);
+    (void)config_path;  /* deprecated 2026-05-30 — THARAVU/SORKUVAI pre-configured by caller */
 
 #if PR_AVAILABLE
-    int rc = porool_init(config_path);
-    if (rc != 0) {
-        ARI_LOG_W("ctx", "porool_init failed (%d) — context retrieval degraded", rc);
+    /* Use explicit config — THARAVU and SORKUVAI already initialized by caller. */
+    porool_config_t pcfg;
+    porool_config_defaults(&pcfg);
+    if (segment_name && *segment_name)
+        pcfg.segment = segment_name;
+    /* Route phrasing tables away from knowledge/ — parent supplies the path */
+    if (phrasing_root && phrasing_root[0] != '\0')
+        pcfg.phrasing_root = phrasing_root;
+    cc->porool = porool_create(&pcfg);
+    if (!cc->porool) {
+        ARI_LOG_W("ctx", "porool_create failed — context retrieval degraded");
         cc->initialized = 0;
         return -1;
     }
     cc->initialized = 1;
-    cc->vector_dim  = porool_dim();
-    ARI_LOG_I("ctx", "Porool init OK cfg=%s dim=%d",
-              config_path ? config_path : "(default)", cc->vector_dim);
+    cc->vector_dim  = porool_dim(cc->porool);
+    ARI_LOG_I("ctx", "Porool init OK segment=%s dim=%d",
+              segment_name ? segment_name : "(default)",
+              cc->vector_dim);
     return 0;
 #else
+    (void)segment_name;
     ARI_LOG_W("ctx", "built without POROOL — context retrieval unavailable");
     cc->initialized = 0;
     return -1;
@@ -73,7 +89,6 @@ void ari_ctx_set_defaults(ari_ctx_coord_t *cc,
 /* ── Quality helpers ─────────────────────────────────────────────────────── */
 float ari_ctx_quality_score(const ari_ctx_result_t *res) {
     if (!res || !res->valid || res->chunk_count == 0) return 0.0f;
-    /* Blend top score and chunk density. */
     float density = (float)res->chunk_count / (float)ARI_CTX_MAX_CHUNKS;
     return res->top_score * 0.7f + density * 0.3f;
 }
@@ -101,9 +116,10 @@ int ari_ctx_query(ari_ctx_coord_t              *cc,
     if (!out) return -1;
     memset(out, 0, sizeof(*out));
 
+#if PR_AVAILABLE
     if (!cc || !cc->initialized || !query_text || !arena) {
         out->valid = 0;
-        return 0;   /* degraded — not fatal */
+        return 0;
     }
 
     const ari_ctx_query_params_t *p = params ? params : &cc->defaults;
@@ -111,22 +127,15 @@ int ari_ctx_query(ari_ctx_coord_t              *cc,
     int   max_chars = (p->max_chars > 0) ? p->max_chars : ARI_CTX_DEFAULT_CHARS;
     float min_score = p->min_score;
     const char *target = p->target ? p->target : "ALL";
-    /* suppress unused-variable warnings in non-Porool builds */
-    (void)max_chars; (void)min_score; (void)target;
 
     if (top_k > ARI_CTX_MAX_CHUNKS) top_k = ARI_CTX_MAX_CHUNKS;
 
-#if PR_AVAILABLE
-    /* 1. Obtain query embedding.
-     *    If the vocab coordinator pre-computed one (Sorkuvai path), copy it
-     *    onto the arena so we skip a redundant embed call.  Otherwise ask
-     *    Porool to embed query_text itself. */
+    /* 1. Obtain query embedding. */
     float *embedding = NULL;
     int    dim       = 0;
-    int    own_embedding = 0;   /* 1 → we must call porool_free on it */
+    int    own_embedding = 0;
 
     if (query_vector && vector_dim > 0) {
-        /* Use pre-computed Sorkuvai embedding — avoid re-embedding. */
         embedding = (float *)ari_arena_alloc(arena,
                                              (size_t)vector_dim * sizeof(float));
         if (!embedding) {
@@ -137,8 +146,8 @@ int ari_ctx_query(ari_ctx_coord_t              *cc,
         memcpy(embedding, query_vector, (size_t)vector_dim * sizeof(float));
         dim = vector_dim;
     } else {
-        /* Porool embeds the query text internally. */
-        if (porool_embed_query(query_text, &embedding, &dim) != 0 || !embedding) {
+        if (porool_embed_query(cc->porool, query_text, &embedding, &dim) != 0
+            || !embedding) {
             ARI_LOG_W("ctx", "porool_embed_query failed");
             out->valid = 0;
             return 0;
@@ -148,7 +157,7 @@ int ari_ctx_query(ari_ctx_coord_t              *cc,
 
     /* 2. Retrieve. */
     int           result_count = 0;
-    SearchResult *results = porool_retrieve_target(embedding, target,
+    SearchResult *results = porool_retrieve_target(cc->porool, embedding, target,
                                                     top_k, &result_count);
     if (own_embedding) { porool_free((char *)embedding); }
     embedding = NULL;
@@ -156,12 +165,12 @@ int ari_ctx_query(ari_ctx_coord_t              *cc,
     if (!results || result_count <= 0) {
         ARI_LOG_D("ctx", "no results for query: %s", query_text);
         if (results) porool_free_results(results, result_count);
-        out->valid = 1;   /* valid retrieval, zero results */
+        out->valid = 1;
         return 0;
     }
 
     /* 3. Re-rank with query-aware scoring. */
-    porool_rerank_query(results, result_count, query_text);
+    porool_rerank_query(cc->porool, results, result_count, query_text);
 
     /* 4. Copy results to arena, applying min_score filter. */
     float score_sum = 0.0f;
@@ -188,14 +197,8 @@ int ari_ctx_query(ari_ctx_coord_t              *cc,
         out->mean_score = score_sum / (float)out->chunk_count;
     }
 
-    /* 5. Build assembled context string from the filtered out->chunks[] set.
-     *
-     * R31: porool_build_context() previously received the unfiltered results
-     * array (all retrieved chunks regardless of min_score).  The assembled
-     * string is now constructed from out->chunks[], which already contains
-     * only the chunks that passed the min_score threshold in step 4.  This
-     * ensures the assembled context window is always a subset of the scored,
-     * filtered set — not a union of scored and unscored raw results. */
+    /* 5. Build assembled context string from the filtered chunks.
+     * R31: use only min_score-filtered out->chunks[], not the raw results array. */
     porool_free_results(results, result_count);
     results = NULL;
 
@@ -207,7 +210,7 @@ int ari_ctx_query(ari_ctx_coord_t              *cc,
             for (int i = 0; i < out->chunk_count && pos < max_chars - 2; i++) {
                 if (!out->chunks[i].text || !out->chunks[i].text[0]) continue;
                 int tlen = (int)strlen(out->chunks[i].text);
-                int avail = max_chars - pos - 3; /* reserve room for "\n\n\0" */
+                int avail = max_chars - pos - 3;
                 if (avail <= 0) break;
                 if (tlen > avail) tlen = avail;
                 memcpy(assembled_buf + pos, out->chunks[i].text, (size_t)tlen);
@@ -229,6 +232,8 @@ int ari_ctx_query(ari_ctx_coord_t              *cc,
               out->chunk_count, out->top_score, out->mean_score);
     return 0;
 #else
+    (void)cc; (void)query_text; (void)query_vector; (void)vector_dim;
+    (void)params; (void)arena;
     out->valid = 0;
     return 0;
 #endif
@@ -238,8 +243,11 @@ int ari_ctx_query(ari_ctx_coord_t              *cc,
 void ari_ctx_cleanup(ari_ctx_coord_t *cc) {
     if (!cc || !cc->initialized) return;
 #if PR_AVAILABLE
-    porool_shutdown();
+    if (cc->porool) {
+        porool_destroy(cc->porool);
+        cc->porool = NULL;
+    }
 #endif
     cc->initialized = 0;
-    ARI_LOG_I("ctx", "Porool shutdown done");
+    ARI_LOG_I("ctx", "Porool instance destroyed");
 }

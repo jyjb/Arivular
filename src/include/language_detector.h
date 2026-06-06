@@ -78,6 +78,14 @@ ARI_API ari_script_t ari_lang_detect_script(const char *utf8_text, int len);
 /* Map script enum → human-readable name ("Tamil", "Latin", …). */
 ARI_API const char *ari_script_name(ari_script_t script);
 
+/*
+ * Map an ISO 639-1 language code to the vocabulary logical-name suffix.
+ *   "en" → "english",  "ta" → "tamil",  "fr" → "french", …
+ * Use this to construct SORKUVAI logical names: "general." + suffix.
+ * Unknown codes return "english".
+ */
+ARI_API const char *ari_lang_vocab_suffix(const char *lang_code);
+
 #ifdef __cplusplus
 }
 #endif

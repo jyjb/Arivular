@@ -50,37 +50,21 @@ int ari_tharavu_init(ari_tharavu_coord_t *tc,
     if (!tc) return -1;
 
     if (data_path) strncpy(tc->data_path, data_path, sizeof(tc->data_path) - 1);
-    if (ini_path)  strncpy(tc->ini_path,  ini_path,  sizeof(tc->ini_path)  - 1);
+    /* ini_path parameter retained for ABI compatibility but is no longer used —
+     * tde_config_load() was removed 2026-05-29; caller configures THARAVU via
+     * tde_set_base_path() / tde_set_dim() / tde_set_hash_cap() before init. */
 
 #if TH_AVAILABLE
-    if (data_path) tde_set_base_path(data_path);
-    /* Require an explicit ini_path: falling back to "tharavu.ini" in CWD causes
-     * tde_config_load to auto-create the file and data directories, silently
-     * producing an empty dataset (R27). */
-    if (!ini_path) {
-        ARI_LOG_W("tharavu", "no ini_path — THARAVU stub mode "
-                  "(CWD fallback suppressed to prevent auto-create)");
-        tc->initialized = 0;
-        return -1;
-    }
-    {
-        FILE *probe = fopen(ini_path, "r");
-        if (!probe) {
-            ARI_LOG_W("tharavu", "tharavu ini not readable at '%s' — stub mode", ini_path);
-            tc->initialized = 0;
-            return -1;
-        }
-        fclose(probe);
-    }
-    int rc = tde_config_load(ini_path);
-    if (rc != TDE_OK) {
-        ARI_LOG_W("tharavu", "tde_config_load failed (%d) — running in stub mode", rc);
-        tc->initialized = 0;
-        return -1;
+    /* When an explicit path is given, apply it.  When NULL, leave whatever
+     * the caller already configured (e.g. via cognitive_core.c ocfg loading).
+     * Only fall back to "./knowledge" when tde has no base_path set yet. */
+    if (data_path) {
+        tde_set_base_path(data_path);
+    } else if (!tde_get_base_path() || tde_get_base_path()[0] == '\0') {
+        tde_set_base_path("./knowledge");
     }
     tc->initialized = 1;
-    ARI_LOG_I("tharavu", "THARAVU init OK path=%s",
-              data_path ? data_path : "(default)");
+    ARI_LOG_I("tharavu", "THARAVU init OK path=%s", tde_get_base_path());
     return 0;
 #else
     ARI_LOG_I("tharavu", "built without THARAVU — stub mode "

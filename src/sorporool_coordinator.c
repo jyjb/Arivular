@@ -23,6 +23,10 @@
 #  define SP_AVAILABLE 0
 #endif
 
+#ifdef ARIVULAR_WITH_THARAVU
+#  include "tharavu_dll.h"
+#endif
+
 /* ── Internal struct ─────────────────────────────────────────────────────── */
 
 struct ari_sorporool_coord {
@@ -44,19 +48,38 @@ void ari_sp_destroy(ari_sp_coord_t *sc) {
 
 int ari_sp_init(ari_sp_coord_t *sc,
                 const char     *tharavu_ini_path,
-                const char     *porool_ini_path) {
+                const char     *porool_ini_path,
+                const char     *state_root,
+                const char     *porool_phrasing_root) {
     if (!sc) return -1;
+    (void)tharavu_ini_path;  /* deprecated 2026-05-30 — detect via tde_get_base_path() */
+    (void)porool_ini_path;   /* deprecated 2026-05-30 — porool_ini_path removed from sp_config_t */
 
 #if SP_AVAILABLE
     sp_config_t cfg;
     sp_config_defaults(&cfg);
 
-    if (tharavu_ini_path && tharavu_ini_path[0] != '\0') {
-        cfg.use_tharavu = 1;  /* host (ARIVULAR) already called tde_config_load */
-        cfg.cog_enabled = 1;  /* cognitive pipeline requires THARAVU persistence */
+    /* Detect THARAVU availability via tde_get_base_path() — no path param needed.
+     * ARIVULAR pre-configures THARAVU before ari_sp_init is called. */
+#ifdef ARIVULAR_WITH_THARAVU
+    {
+        const char *bp = tde_get_base_path();
+        if (bp && bp[0] != '\0') {
+            cfg.use_tharavu = 1;
+            cfg.cog_enabled = 1;
+        }
     }
-    if (porool_ini_path && porool_ini_path[0] != '\0')
-        cfg.porool_ini_path = porool_ini_path;
+#endif
+
+    /* Route SORPOROOL state to the log directory — never under knowledge/ */
+    if (state_root && state_root[0] != '\0')
+        cfg.state_root = state_root;
+    else
+        cfg.state_root = "./arivular_log/sorporool";
+
+    /* Route SORPOROOL's internal POROOL phrasing tables — same dir as main POROOL */
+    if (porool_phrasing_root && porool_phrasing_root[0] != '\0')
+        cfg.porool_phrasing_root = porool_phrasing_root;
 
     cfg.log_level = SP_LOG_WARN;
 
@@ -75,15 +98,12 @@ int ari_sp_init(ari_sp_coord_t *sc,
     }
 
     sc->initialized = 1;
-    ARI_LOG_I("sorporool", "SORPOROOL %s ready (tharavu=%s porool=%s)",
+    ARI_LOG_I("sorporool", "SORPOROOL %s ready (tharavu=%s)",
               sp_version(),
-              tharavu_ini_path ? "configured" : "off",
-              porool_ini_path  ? "configured" : "off");
+              cfg.use_tharavu ? "configured" : "off");
     return 0;
 
 #else
-    (void)tharavu_ini_path;
-    (void)porool_ini_path;
     ARI_LOG_W("sorporool",
               "built without SORPOROOL — document parsing in stub mode");
     return -1;
