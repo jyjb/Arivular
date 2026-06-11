@@ -1,0 +1,555 @@
+Procurement Domain Knowledge – Purchase Requisition and Purchase Order Management
+
+Purpose of Procurement
+
+Procurement is the business function responsible for acquiring goods and services required by an organization to support its operations.
+
+The objectives of procurement are:
+
+Ensure required goods and services are available when needed.
+
+Obtain the best value for money.
+
+Control organizational spending.
+
+Ensure compliance with purchasing policies.
+
+Reduce procurement risks.
+
+Maintain supplier relationships.
+
+Support business continuity.
+
+Fundamental Procurement Concept
+
+Organizations consume resources to operate.
+
+Examples:
+
+Raw Materials
+
+Office Supplies
+
+IT Equipment
+
+Software Licenses
+
+Professional Services
+
+Maintenance Services
+
+Before purchasing these resources, a business need must be identified, approved, sourced, and ordered.
+
+Procurement manages this process.
+
+High-Level Procurement Lifecycle
+
+Business Need Identified
+
+Purchase Requisition Created
+
+Requisition Approval
+
+Vendor Selection
+
+Purchase Order Creation
+
+Purchase Order Release
+
+Vendor Fulfillment
+
+Goods Receipt or Service Confirmation
+
+Invoice Processing
+
+Vendor Payment
+
+Core Business Entities
+
+Requestor
+
+Individual or department identifying a business need.
+
+Responsibilities:
+
+Define requirements.
+
+Specify quantity.
+
+Provide business justification.
+
+Examples:
+
+Employee
+
+Department Manager
+
+Project Team
+
+Purchase Requisition (PR)
+
+An internal request to procure goods or services.
+
+Characteristics:
+
+Internal document.
+
+Represents procurement demand.
+
+Does not create a commitment with a vendor.
+
+Requires approval before purchasing activities begin.
+
+Typical PR Information:
+
+Requisition Number
+
+Requestor
+
+Department
+
+Item Description
+
+Quantity
+
+Estimated Cost
+
+Delivery Date
+
+Cost Center
+
+Approver
+
+Individual authorized to review and approve procurement requests.
+
+Responsibilities:
+
+Verify business need.
+
+Validate budget availability.
+
+Ensure policy compliance.
+
+Buyer / Procurement Officer
+
+Individual responsible for converting approved demand into purchasing activity.
+
+Responsibilities:
+
+Vendor selection.
+
+Negotiation.
+
+Purchase Order creation.
+
+Procurement compliance.
+
+Vendor / Supplier
+
+External organization providing goods or services.
+
+Typical Vendor Information:
+
+Vendor ID
+
+Company Name
+
+Address
+
+Tax Details
+
+Banking Information
+
+Product Categories
+
+Purchase Order (PO)
+
+A legally recognized purchasing document issued to a vendor.
+
+Characteristics:
+
+External document.
+
+Represents a purchasing commitment.
+
+Specifies agreed commercial terms.
+
+Typical PO Information:
+
+PO Number
+
+Vendor
+
+Item Details
+
+Quantity
+
+Unit Price
+
+Currency
+
+Delivery Terms
+
+Payment Terms
+
+Purchase Requisition Categories
+
+Material Requisition
+
+Request for physical goods.
+
+Examples:
+
+Laptops
+
+Office Furniture
+
+Raw Materials
+
+Spare Parts
+
+Service Requisition
+
+Request for services.
+
+Examples:
+
+Consulting
+
+Maintenance
+
+Security Services
+
+Software Development
+
+Capital Expenditure Requisition
+
+Request for long-term business assets.
+
+Examples:
+
+Machinery
+
+Vehicles
+
+Manufacturing Equipment
+
+Operational Expenditure Requisition
+
+Request for routine operational needs.
+
+Examples:
+
+Stationery
+
+Utilities
+
+Subscriptions
+
+Purchase Order Categories
+
+Standard Purchase Order
+
+One-time purchase with defined quantity and price.
+
+Examples:
+
+Purchase of 20 laptops.
+
+Purchase of office furniture.
+
+Service Purchase Order
+
+Used for procurement of services.
+
+Examples:
+
+Consulting engagement.
+
+Annual maintenance contract.
+
+Blanket Purchase Order
+
+Long-term agreement covering multiple purchases over a defined period.
+
+Benefits:
+
+Reduced administrative effort.
+
+Pre-negotiated pricing.
+
+Contract Purchase Order
+
+Purchase order governed by a contractual agreement.
+
+Examples:
+
+Strategic suppliers.
+
+Long-term partnerships.
+
+Source of Demand
+
+Procurement demand can originate from:
+
+Operational Need
+
+Daily business operations.
+
+Example:
+
+Office supplies.
+
+Project Requirement
+
+Specific project activities.
+
+Example:
+
+Equipment for a construction project.
+
+Inventory Replenishment
+
+Restocking materials.
+
+Example:
+
+Warehouse stock replenishment.
+
+Strategic Investment
+
+Business expansion or modernization.
+
+Example:
+
+New production line equipment.
+
+Budget Control Concept
+
+Procurement spending should align with approved budgets.
+
+Objectives:
+
+Prevent overspending.
+
+Maintain financial discipline.
+
+Support planning and forecasting.
+
+Budget validation may occur before approval.
+
+Approval Concept
+
+Purchase requisitions often require approval before procurement activities proceed.
+
+Approval objectives:
+
+Validate necessity.
+
+Validate funding.
+
+Ensure policy compliance.
+
+Typical approval factors:
+
+Spend amount.
+
+Category.
+
+Risk level.
+
+Business unit.
+
+Vendor Selection Concepts
+
+Single Source Procurement
+
+Only one supplier can provide the requirement.
+
+Examples:
+
+Proprietary software.
+
+Specialized equipment.
+
+Competitive Procurement
+
+Multiple vendors compete to provide goods or services.
+
+Objectives:
+
+Better pricing.
+
+Better quality.
+
+Reduced risk.
+
+Preferred Vendor Procurement
+
+Procurement from approved suppliers.
+
+Benefits:
+
+Reduced procurement cycle time.
+
+Established contractual terms.
+
+Request for Quotation (RFQ)
+
+A document used to obtain pricing from suppliers.
+
+Typical contents:
+
+Requirement Description
+
+Quantity
+
+Delivery Expectations
+
+Commercial Requirements
+
+Purpose:
+
+Evaluate supplier offers.
+
+Procurement Evaluation Criteria
+
+Suppliers may be evaluated based on:
+
+Price
+
+Quality
+
+Delivery Capability
+
+Service Levels
+
+Financial Stability
+
+Compliance Requirements
+
+Historical Performance
+
+Purchase Order Commitments
+
+A Purchase Order creates a procurement commitment.
+
+The organization agrees to:
+
+Receive goods or services.
+
+Pay according to agreed terms.
+
+The supplier agrees to:
+
+Deliver according to specifications.
+
+Meet agreed timelines.
+
+Key Procurement Controls
+
+Segregation of Duties
+
+Different individuals should perform:
+
+Request Creation
+
+Approval
+
+Vendor Selection
+
+PO Creation
+
+Invoice Processing
+
+Payment Processing
+
+Approval Control
+
+Purchases above defined thresholds require authorization.
+
+Vendor Control
+
+Only approved vendors should receive Purchase Orders.
+
+Budget Control
+
+Purchases should not exceed authorized budgets.
+
+Contract Compliance
+
+Purchases should follow negotiated contracts when applicable.
+
+Procurement Risks
+
+Unauthorized Purchasing
+
+Purchases made without approval.
+
+Maverick Spending
+
+Purchases made outside approved procurement channels.
+
+Budget Overrun
+
+Spending exceeds allocated funds.
+
+Supplier Dependency
+
+Excessive reliance on a single supplier.
+
+Poor Vendor Selection
+
+Selecting suppliers that cannot meet business requirements.
+
+Procurement Fraud
+
+Intentional manipulation of purchasing activities for personal gain.
+
+Key Procurement Metrics
+
+Requisition Cycle Time
+
+Time from requisition creation to approval.
+
+Purchase Order Cycle Time
+
+Time from approved requisition to PO issuance.
+
+Procurement Cost Savings
+
+Savings achieved through sourcing and negotiation.
+
+Contract Compliance Rate
+
+Percentage of purchases made under approved contracts.
+
+Preferred Vendor Utilization
+
+Percentage of purchases made through approved suppliers.
+
+Procurement Spend Under Management
+
+Percentage of organizational spending controlled through procurement processes.
+
+Conceptual Relationship Model
+
+Business Need → Purchase Requisition
+
+Purchase Requisition → Approval
+
+Approved Requisition → Vendor Selection
+
+Vendor Selection → Purchase Order
+
+Purchase Order → Vendor Commitment
+
+Vendor Delivery → Goods Receipt or Service Confirmation
+
+Invoice → Accounts Payable Processing
+
+Payment → Vendor Settlement
+
+Domain Objective Summary
+
+The purpose of Purchase Requisition and Purchase Order management is to transform business demand into controlled, approved, and contractually governed purchasing commitments while ensuring compliance, cost control, supplier management, and operational continuity.

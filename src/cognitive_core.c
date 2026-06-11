@@ -92,7 +92,7 @@ ARI_API void ARI_CALL ari_config_defaults(ari_config_t *cfg) {
     memset(cfg, 0, sizeof(*cfg));
     cfg->ctx_top_k         = ARI_DEFAULT_CTX_TOPK;
     cfg->ctx_min_score     = ARI_DEFAULT_CTX_MINSCORE;
-    cfg->ctx_max_chars     = 2000;
+    cfg->ctx_max_chars     = 8000;
     cfg->max_output_chars  = ARI_DEFAULT_MAX_CHARS;
     cfg->kn_heads          = 4;
     cfg->kn_head_dim       = 16;
@@ -297,7 +297,7 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
         strncpy(e->avp_graph_root, cfg.avp_domain_graph,
                 sizeof(e->avp_graph_root) - 1);
     } else {
-        strncpy(e->avp_graph_root, "general.knowledgegraph",
+        strncpy(e->avp_graph_root, "general.english_knowledge",
                 sizeof(e->avp_graph_root) - 1);
     }
 
@@ -358,9 +358,23 @@ ARI_API arivular_engine_t *ARI_CALL arivular_create(const ari_config_t *config) 
      * POROOL's porool_create no longer calls ve_init — SORKUVAI must be up
      * before ari_ctx_init so that porool_dim() returns the correct value. */
     {
-        const char *vocab_name = cfg.vocab_logical_name
+        const char *vocab_cfg = cfg.vocab_logical_name
                                  ? cfg.vocab_logical_name
                                  : ARI_DEFAULT_VOCAB_NAME;
+        /* The ocfg 'vocab' value is a namespace prefix (e.g. "general"): the
+         * text before the first '.' is the prefix.  The per-request pipeline
+         * appends the detected-language suffix (ari_lang_vocab_suffix) to route
+         * to <prefix>.english / <prefix>.tamil / ...  Startup loads the English
+         * table as the bootstrap default. */
+        size_t pn = strcspn(vocab_cfg, ".");
+        if (pn >= sizeof(e->vocab_prefix)) pn = sizeof(e->vocab_prefix) - 1;
+        memcpy(e->vocab_prefix, vocab_cfg, pn);
+        e->vocab_prefix[pn] = '\0';
+        if (!e->vocab_prefix[0])
+            strncpy(e->vocab_prefix, "general", sizeof(e->vocab_prefix) - 1);
+
+        char vocab_name[128];
+        snprintf(vocab_name, sizeof(vocab_name), "%s.english", e->vocab_prefix);
         int rc = ari_vocab_init(e->vocab, vocab_name, NULL);
         if (rc != 0) {
             ARI_LOG_W("core", "Sorkuvai unavailable — vocabulary degraded");
@@ -880,6 +894,17 @@ ARI_API int ARI_CALL arivular_process(arivular_engine_t   *e,
             ARI_LOG_D("core", "AARIVAALAN: vocabulary-normalized %d chars",
                       (int)strlen(aav_buf));
         }
+    }
+
+    /* ── Language-routed vocabulary selection ─────────────────────────────
+     * Switch the active SORKUVAI table to <prefix>.<lang-suffix> so embeddings
+     * use the detected language's vocabulary (general.english, general.tamil…).
+     * No-op when already loaded; non-fatal on failure (keeps current table). */
+    {
+        char want_vocab[128];
+        snprintf(want_vocab, sizeof(want_vocab), "%s.%s",
+                 e->vocab_prefix, ari_lang_vocab_suffix(lang_code));
+        ari_vocab_select(e->vocab, want_vocab);
     }
 
     /* ── Step 3: Vocabulary Processing ───────────────────────────────── */
@@ -1701,6 +1726,14 @@ ARI_API int ARI_CALL arivular_process_structured(
                                    aav_buf, ARI_MAX_USER_PROMPT_LEN + 1) == 0 &&
             aav_buf[0] != '\0')
             normalized = aav_buf;
+    }
+
+    /* ── Language-routed vocabulary selection (see flat path) ───────────── */
+    {
+        char want_vocab[128];
+        snprintf(want_vocab, sizeof(want_vocab), "%s.%s",
+                 e->vocab_prefix, ari_lang_vocab_suffix(lang_code));
+        ari_vocab_select(e->vocab, want_vocab);
     }
 
     /* ── Step 3: Vocabulary Processing on normalized user_prompt ────────── */

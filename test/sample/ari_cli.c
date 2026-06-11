@@ -58,8 +58,8 @@
 #endif
 
 /* ── Constants ───────────────────────────────────────────────────────────── */
-#define OUT_BUF  4096
-#define LINE_BUF 1024
+#define OUT_BUF  32768
+#define LINE_BUF 65536
 #define PROMPT   "ari> "
 
 #define DEFAULT_OCFG_NAME    "arivular.ocfg"
@@ -69,14 +69,14 @@
     "    (root      \"./knowledge\")\n" \
     "    (dim       64)\n" \
     "    (hash_cap  131072)\n" \
-    "    (vocab     \"general.languages\"))\n" \
+    "    (vocab     \"general\"))\n" \
     "  (retrieval\n" \
     "    (top_k     10)\n" \
     "    (min_score 0.10)\n" \
-    "    (max_chars 2000)\n" \
+    "    (max_chars 8000)\n" \
     "    (target    \"ALL\"))\n" \
     "  (graphs\n" \
-    "    (knowledge  \"general.knowledgegraph\")\n" \
+    "    (knowledge  \"general.english_knowledge\")\n" \
     "    (semantics  \"general.english_semantic\"))\n" \
     "  (kannippu\n" \
     "    (heads       4)\n" \
@@ -85,7 +85,7 @@
     "    (arena_mb    2))\n" \
     "  (pipeline\n" \
     "    (session_strategy  \"uuid\")\n" \
-    "    (max_output_chars  4096)\n" \
+    "    (max_output_chars  16384)\n" \
     "    (log_level         1)))\n"
 
 static void get_exe_dir(char *out, size_t cap) {
@@ -379,6 +379,7 @@ static char *read_stdin_str(void) {
  *
  * Usage:
  *   arivular train vocabulary -i <vocab.csv> -o <db.table>
+ *   arivular train graphs     -j <domain.json> -o <db.table>
  *   arivular train knowledge  -j <domain.json> -o <db.table>
  *   arivular train semantic   -j <domain.json> -o <db.table>
  *   arivular train context    -f <file> --db <db> --table <table>
@@ -388,6 +389,7 @@ static char *read_stdin_str(void) {
  * All output paths resolve from knowledge.root in arivular.ocfg.
  * Suffix rule:
  *   vocabulary → db/table.ovoc
+ *   graphs     → db/table_knowledge.ogph + db/table_semantic.ogph (single pass)
  *   knowledge  → db/table_knowledge.ogph
  *   semantic   → db/table_semantic.ogph
  *   context    → db/table.odat + db/table.ovec
@@ -398,6 +400,7 @@ static int cmd_train(int argc, char **argv)
         fprintf(stderr,
             "Usage:\n"
             "  arivular train vocabulary -i <vocab.csv> -o <db.table>\n"
+            "  arivular train graphs     -j <domain.json> -o <db.table>\n"
             "  arivular train knowledge  -j <domain.json> -o <db.table>\n"
             "  arivular train semantic   -j <domain.json> -o <db.table>\n"
             "  arivular train context    -f <file> --db <db> --table <table>\n"
@@ -540,6 +543,70 @@ static int cmd_train(int argc, char **argv)
         return 0;
 #else
         fprintf(stderr, "arivular train vocabulary: "
+                "ARIVULAR_WITH_SORPAYIR not enabled\n");
+        return 1;
+#endif
+    }
+
+    /* ── GRAPHS mode (single-pass: writes both _knowledge and _semantic) ── */
+    if (!strcmp(mode, "graphs")) {
+        if (!input_json || !output) {
+            fprintf(stderr,
+                "arivular train graphs: -j <domain.json> -o <db.table> required\n");
+            return 1;
+        }
+#ifdef ARIVULAR_WITH_SORPAYIR
+        char dir[1024];
+        snprintf(dir, sizeof(dir), "%s/%s", base, out_db);
+#ifdef _WIN32
+        CreateDirectoryA(dir, NULL);
+#else
+        mkdir(dir, 0755);
+#endif
+
+        SorpayirConfig scfg = {0};
+        scfg.vector_dim  = (uint16_t)dim;
+        scfg.nudge_alpha = 0.2f;
+        scfg.log_level   = verbose ? 3 : 1;
+
+        SorpayirCtx *ctx = sorpayir_init(&scfg);
+        if (!ctx) {
+            fprintf(stderr, "arivular train graphs: sorpayir init failed\n");
+            return 1;
+        }
+
+        int rc = sorpayir_ingest_concepts_json(ctx, input_json);
+        if (rc < 0) {
+            fprintf(stderr, "arivular train graphs: json ingest failed (%d)\n", rc);
+            sorpayir_shutdown(ctx);
+            return 1;
+        }
+
+        char kpath[1024], spath[1024];
+        snprintf(kpath, sizeof(kpath),
+                 "%s/%s/%s_knowledge.ogph", base, out_db, out_table);
+        snprintf(spath, sizeof(spath),
+                 "%s/%s/%s_semantic.ogph",  base, out_db, out_table);
+
+        rc = sorpayir_write_ogph(ctx, kpath);
+        if (rc < 0) {
+            fprintf(stderr, "arivular train graphs: knowledge write failed (%d)\n", rc);
+            sorpayir_shutdown(ctx);
+            return 1;
+        }
+
+        rc = sorpayir_write_ogph(ctx, spath);
+        sorpayir_shutdown(ctx);
+        if (rc < 0) {
+            fprintf(stderr, "arivular train graphs: semantic write failed (%d)\n", rc);
+            return 1;
+        }
+
+        printf("graphs: wrote %s\n"
+               "        wrote %s\n", kpath, spath);
+        return 0;
+#else
+        fprintf(stderr, "arivular train graphs: "
                 "ARIVULAR_WITH_SORPAYIR not enabled\n");
         return 1;
 #endif
@@ -709,7 +776,7 @@ static int cmd_train(int argc, char **argv)
 
     fprintf(stderr,
         "arivular train: unknown mode '%s'\n"
-        "  modes: vocabulary | knowledge | semantic | context\n", mode);
+        "  modes: vocabulary | graphs | knowledge | semantic | context\n", mode);
     return 1;
 }
 

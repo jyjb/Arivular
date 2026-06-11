@@ -75,9 +75,17 @@ int ari_avp_init(ari_avp_coord_t *ac, arivular_engine_t *engine) {
     /* Open vocabulary .ovoc for token → word reverse lookup.
      * THARAVU base path already set; SORKUVAI has already loaded this file
      * so a second mmap handle is safe (shared read-only mapping). */
-    const char *vname = (cfg->vocab_logical_name && cfg->vocab_logical_name[0])
-                        ? cfg->vocab_logical_name
-                        : "general.english";
+    /* cfg->vocab_logical_name may be a bare namespace prefix (e.g. "general")
+     * under the language-routing convention; the reverse-lookup needs a full
+     * table name, so append the bootstrap language when no '.' is present. */
+    const char *vcfg = (cfg->vocab_logical_name && cfg->vocab_logical_name[0])
+                       ? cfg->vocab_logical_name : "general.english";
+    char vname_buf[160];
+    if (strchr(vcfg, '.'))
+        snprintf(vname_buf, sizeof(vname_buf), "%s", vcfg);
+    else
+        snprintf(vname_buf, sizeof(vname_buf), "%s.english", vcfg);
+    const char *vname = vname_buf;
     ac->vocab_h = tde_open_ovoc(vname);
     if (!ac->vocab_h)
         ARI_LOG_W("arivuporool", "could not open vocab '%s' — "

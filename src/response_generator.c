@@ -259,12 +259,18 @@ static int sexp_str_bounded(char *dst, int cap, int pos,
     if (!val || max_bytes <= 0) return sexp_str(dst, cap, pos, key, "");
     int len = (int)strlen(val);
     if (len <= max_bytes) return sexp_str(dst, cap, pos, key, val);
-    char tmp[ARI_MAX_INPUT_LEN + 1];
-    int  tlen = max_bytes < (int)sizeof(tmp) - 1 ? max_bytes : (int)sizeof(tmp) - 1;
+    /* Heap-allocate the bounded copy rather than a stack array: max_bytes now
+     * scales with the (larger) context limits, so a stack buffer would risk
+     * overflow. */
+    char *tmp = (char *)malloc((size_t)max_bytes + 1);
+    if (!tmp) return sexp_str(dst, cap, pos, key, "");
+    int  tlen = max_bytes;
     memcpy(tmp, val, (size_t)tlen);
     while (tlen > 0 && ((unsigned char)tmp[tlen] & 0xC0) == 0x80) tlen--;
     tmp[tlen] = '\0';
-    return sexp_str(dst, cap, pos, key, tmp);
+    int r = sexp_str(dst, cap, pos, key, tmp);
+    free(tmp);
+    return r;
 }
 
 /* ── Sentence-boundary-safe truncation (R011/R012) ───────────────────────── */

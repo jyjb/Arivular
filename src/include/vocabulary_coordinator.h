@@ -64,6 +64,18 @@ ARI_API int ari_vocab_init(ari_vocab_coord_t *vc,
                             const char        *vocab_logical_name,
                             const char        *ini_path);
 
+/*
+ * Switch the active SORKUVAI vocabulary table to a different logical name
+ * (e.g. "general.tamil") for language-routed embedding. No-op when the
+ * requested table is already loaded. On change, re-initialises SORKUVAI
+ * (ve_init flush-reload); SORKUVAI persists word additions immediately, so the
+ * outgoing table loses no state. A table whose embedding dimension differs from
+ * the active one is refused (would corrupt POROOL/KANNIPPU) and the previous
+ * table is restored. Returns 0 on success (including no-op), -1 on failure.
+ */
+ARI_API int ari_vocab_select(ari_vocab_coord_t *vc,
+                             const char        *vocab_logical_name);
+
 /* Tokenize text, map tokens to IDs, build mean-pooled query vector.
  * All result arrays are allocated from arena (freed with the arena).
  * Returns 0 on success. */

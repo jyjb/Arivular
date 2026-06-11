@@ -64,14 +64,16 @@ extern "C" {
 /* Maximum input length accepted by arivular_process() and tool dispatch.
  * Inputs longer than this are rejected with ARI_ERR_INPUT_TOO_LONG before
  * any arena allocation or pipeline step occurs (R16). */
-#define ARI_MAX_INPUT_LEN              16384   /* flat input for arivular_process()          */
-#define ARI_MAX_SYSTEM_PROMPT_LEN       2048   /* structured: system_prompt max bytes        */
-#define ARI_MAX_USER_PROMPT_LEN         1024   /* structured: user_prompt max bytes          */
-#define ARI_MAX_PLAN_LEN                2048   /* structured: plan S-expression max bytes    */
-#define ARI_MAX_PREVIOUS_STEPS_LEN      4096   /* structured: previous_steps max bytes       */
-#define ARI_MAX_PROCESS_CONTEXT_LEN     2048   /* structured: process_context max bytes      */
-#define ARI_MAX_RAG_CONTEXT_LEN         4096   /* structured: rag_context S-expr max bytes   */
-#define ARI_MAX_DOCUMENT_DATA_LEN      32768   /* structured: document_data max bytes (32KB) */
+/* Local zero-overhead engine: arena-backed, no per-token cost — sized for
+ * full documents and rich multi-part prompts, not API-style token budgets. */
+#define ARI_MAX_INPUT_LEN              65536   /* flat input for arivular_process() (64KB)   */
+#define ARI_MAX_SYSTEM_PROMPT_LEN       8192   /* structured: system_prompt max bytes        */
+#define ARI_MAX_USER_PROMPT_LEN         8192   /* structured: user_prompt max bytes          */
+#define ARI_MAX_PLAN_LEN                8192   /* structured: plan S-expression max bytes    */
+#define ARI_MAX_PREVIOUS_STEPS_LEN     16384   /* structured: previous_steps max bytes       */
+#define ARI_MAX_PROCESS_CONTEXT_LEN     8192   /* structured: process_context max bytes      */
+#define ARI_MAX_RAG_CONTEXT_LEN        16384   /* structured: rag_context S-expr max bytes   */
+#define ARI_MAX_DOCUMENT_DATA_LEN     262144   /* structured: document_data max bytes (256KB)*/
 
 /* ── Session identity strategies ─────────────────────────────────────────── */
 #define ARI_SESSION_UUID   0   /* generate a unique ID per request (default)   */

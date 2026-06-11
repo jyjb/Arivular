@@ -70,8 +70,8 @@ endif()
 # ── Imported target: Tharavu ──────────────────────────────────────────────
 if(ARIVULAR_WITH_THARAVU)
     if(WIN32)
-        set(_TH_IMPLIB "${THARAVU_DIR}/build/libtharavu.dll.a")
-        set(_TH_DLL    "${THARAVU_DIR}/build/libtharavu.dll")
+        set(_TH_IMPLIB "${THARAVU_DIR}/build/libtharavu_dll.a")
+        set(_TH_DLL    "${THARAVU_DIR}/build/tharavu.dll")
     else()
         set(_TH_IMPLIB "${THARAVU_DIR}/build/libtharavu.so")
         set(_TH_DLL    "${THARAVU_DIR}/build/libtharavu.so")
@@ -94,7 +94,7 @@ endif()
 # ── Imported target: Sorkuvai ─────────────────────────────────────────────
 if(ARIVULAR_WITH_SORKUVAI)
     if(WIN32)
-        set(_SK_IMPLIB "${SORKUVAI_DIR}/build/libsorkuvai.dll.a")
+        set(_SK_IMPLIB "${SORKUVAI_DIR}/build/libsorkuvai_dll.a")
         set(_SK_DLL    "${SORKUVAI_DIR}/build/sorkuvai.dll")
     else()
         set(_SK_IMPLIB "${SORKUVAI_DIR}/build/libsorkuvai.so")
@@ -431,7 +431,7 @@ if(WIN32)
     set(SLM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../sLispManager" CACHE PATH "sLispManager repo root")
     set(_RUNTIME_FILES
         "${SORPAYIR_DIR}/build/libsorpayir_shared.dll"
-        "${THARAVU_DIR}/build/libtharavu.dll"
+        "${THARAVU_DIR}/build/tharavu.dll"
         "${SORKUVAI_DIR}/build/sorkuvai.dll"
         "${POROOL_DIR}/build/libporool.dll"
         "${KANNIPPU_DIR}/build/kannippu.dll"
@@ -451,15 +451,7 @@ if(WIN32)
         endif()
     endforeach()
 
-    # KANNIPPU resolves THARAVU by name "tharavu.dll" (no lib prefix) at runtime.
-    # Provide this alias so kn_init() can find it via GetModuleFileName path lookup.
-    if(EXISTS "${THARAVU_DIR}/build/libtharavu.dll")
-        add_custom_command(TARGET arivular POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${THARAVU_DIR}/build/libtharavu.dll"
-                $<TARGET_FILE_DIR:arivular>/tharavu.dll
-        )
-    endif()
+    # tharavu.dll is already in _RUNTIME_FILES above — no alias copy needed.
 endif()
 
 # ── Deploy knowledge directory alongside built targets ────────────────────

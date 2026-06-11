@@ -210,6 +210,52 @@ int ari_vocab_init(ari_vocab_coord_t *vc,
 #endif
 }
 
+int ari_vocab_select(ari_vocab_coord_t *vc, const char *vocab_logical_name) {
+    if (!vc || !vc->initialized) return -1;
+    if (!vocab_logical_name || !vocab_logical_name[0]) return -1;
+    if (strcmp(vc->vocab_name, vocab_logical_name) == 0)
+        return 0;   /* requested table already active — no reload */
+
+#if SK_AVAILABLE
+    /* ve_init() re-initialises the active table (flush-reload).  SORKUVAI
+     * persists each word addition immediately (see ve_get_token_id), so the
+     * outgoing table loses no state.  When KANNIPPU is active it keeps its DLL
+     * bindings and transformer globals; only the vocabulary backing the global
+     * SORKUVAI ve_ and sk_ calls changes.  This fires only on a language change,
+     * so the flush-reload cost is amortised across same-language requests. */
+    char prev[128];
+    strncpy(prev, vc->vocab_name, sizeof(prev) - 1);
+    prev[sizeof(prev) - 1] = '\0';
+
+    int rc = ve_init(vocab_logical_name, NULL);
+    if (rc != VE_OK) {
+        ARI_LOG_W("vocab", "vocab switch to '%s' failed (%d) — restoring '%s'",
+                  vocab_logical_name, rc, prev);
+        ve_init(prev, NULL);            /* best-effort restore */
+        return -1;
+    }
+
+    int new_dim = sk_get_dim();
+    if (vc->dim > 0 && new_dim > 0 && new_dim != vc->dim) {
+        /* A different embedding dimension would corrupt POROOL retrieval and
+         * KANNIPPU attention (both pinned to the bootstrap dim). Refuse. */
+        ARI_LOG_E("vocab", "vocab '%s' dim=%d != active dim=%d — switch refused",
+                  vocab_logical_name, new_dim, vc->dim);
+        ve_init(prev, NULL);
+        return -1;
+    }
+
+    strncpy(vc->vocab_name, vocab_logical_name, sizeof(vc->vocab_name) - 1);
+    vc->vocab_name[sizeof(vc->vocab_name) - 1] = '\0';
+    if (new_dim > 0) vc->dim = new_dim;
+    ARI_LOG_I("vocab", "vocab switched to '%s' dim=%d", vc->vocab_name, vc->dim);
+    return 0;
+#else
+    (void)vocab_logical_name;
+    return -1;
+#endif
+}
+
 void ari_vocab_cleanup(ari_vocab_coord_t *vc) {
     if (!vc || !vc->initialized) return;
 #if KN_AVAILABLE
@@ -387,13 +433,43 @@ int ari_vocab_kn_encode(ari_vocab_coord_t      *vc,
         return 0; /* ok=0 degraded path */
     }
 
-    /* arena types: ari_arena_t in ARIVULAR == kn_arena_t in KANNIPPU
-     * (same struct layout, both from the same underlying allocator design).
-     * Cast is safe because vocabulary_coordinator.c already calls kn_* with
-     * ari_arena_t * casts throughout the codebase. */
+    /* Bridge ARIVULAR's opaque arena to a KANNIPPU arena.
+     * ari_arena_t and kn_arena_t have DIFFERENT layouts (ARIVULAR:
+     * {buf, used, capacity, peak}; KANNIPPU: {base, cap, used, owns}), so a
+     * direct cast misreads cap/used: kn_encode then saw a bogus full arena and
+     * failed every time, silently degrading to mean-pool (the attention lane
+     * never ran).  Instead carve a correctly-sized byte buffer from the
+     * ARIVULAR arena and wrap it in a real kn_arena_t.  Results live in
+     * ARIVULAR-arena memory and stay valid for the whole request. */
+    int n     = token_count;
+    int cap_n = kn_max_seq_len();
+    if (cap_n > 0 && n > cap_n) n = cap_n;   /* kn_encode truncates the same */
+    int dim = kn_dim();
+    if (dim <= 0) return 0;
+
+    /* kn_encode + multihead attention allocate per pass:
+     *   E[n*dim], seq_vec[dim], O[n*dim], W_mean[n*n], A_h[n*n], pool scratch.
+     * Bound generously (extra n*dim + n*n terms + per-alloc alignment slack). */
+    size_t fl = (size_t)4 * (size_t)n * (size_t)dim
+              + (size_t)3 * (size_t)n * (size_t)n
+              + (size_t)4 * (size_t)dim
+              + (size_t)4 * (size_t)n
+              + 256;
+    size_t bridge_cap = fl * sizeof(float) + 1024;
+
+    void *bridge_buf = ari_arena_alloc(arena, bridge_cap);
+    if (!bridge_buf) {
+        ARI_LOG_W("vocab", "kn_encode bridge: arena lacks %zu bytes "
+                  "(n=%d dim=%d) — mean-pool fallback", bridge_cap, n, dim);
+        return 0;   /* ok=0 degraded path */
+    }
+
+    kn_arena_t kar;
+    if (kn_arena_init(&kar, bridge_buf, bridge_cap) != 0)
+        return 0;
+
     kn_attended_result_t enc;
-    int rc = kn_encode(token_ids, token_count,
-                        (kn_arena_t *)arena, &enc);
+    int rc = kn_encode(token_ids, token_count, &kar, &enc);
     if (rc != KN_OK || !enc.ok) {
         return 0; /* ok=0: caller falls back to mean-pooled vector */
     }

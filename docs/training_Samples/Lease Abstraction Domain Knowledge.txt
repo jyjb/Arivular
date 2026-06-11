@@ -1,0 +1,533 @@
+Lease Abstraction Domain Knowledge
+
+Purpose of Lease Abstraction
+
+Lease Abstraction is the process of identifying, extracting, organizing, and summarizing critical business information from lease agreements into a structured and standardized format.
+
+The objectives of lease abstraction are:
+
+Simplify complex lease documents.
+
+Provide quick access to critical lease information.
+
+Support lease administration activities.
+
+Enable financial and compliance reporting.
+
+Facilitate lease audits and reviews.
+
+Reduce the time required to analyze lease agreements.
+
+Improve data consistency across lease portfolios.
+
+Fundamental Concept
+
+A lease agreement is a legally binding contract between a property owner and an occupant that defines the terms under which a property, asset, or space may be used.
+
+Lease agreements are often lengthy and contain legal, financial, operational, and compliance-related clauses.
+
+Lease abstraction converts these documents into structured business information that can be easily searched, analyzed, and managed.
+
+Core Principle
+
+Lease abstraction does not replace the original lease document.
+
+Instead, it creates a concise representation of important lease information while preserving the original contract as the legal source of truth.
+
+High-Level Lease Abstraction Lifecycle
+
+Lease Document Received
+
+Document Review
+
+Clause Identification
+
+Key Data Extraction
+
+Data Validation
+
+Lease Summary Creation
+
+Quality Review
+
+Storage in Lease Repository
+
+Ongoing Lease Administration
+
+Core Business Entities
+
+Lease Agreement
+
+A legal contract granting the right to use property or assets for a defined period under agreed conditions.
+
+Characteristics:
+
+Legally binding
+
+Contains commercial terms
+
+Contains operational obligations
+
+Contains financial commitments
+
+Landlord
+
+The party that owns the property or asset and grants usage rights.
+
+Responsibilities:
+
+Provide possession of leased property.
+
+Maintain obligations defined in the lease.
+
+Collect lease payments.
+
+Tenant
+
+The party receiving the right to occupy or use the leased property.
+
+Responsibilities:
+
+Pay rent.
+
+Comply with lease conditions.
+
+Maintain obligations assigned under the lease.
+
+Premises
+
+The physical area covered by the lease.
+
+Examples:
+
+Office Space
+
+Retail Store
+
+Warehouse
+
+Manufacturing Facility
+
+Parking Area
+
+Land Parcel
+
+Property
+
+The larger real estate asset that contains one or more leased premises.
+
+Examples:
+
+Shopping Mall
+
+Commercial Building
+
+Business Park
+
+Industrial Complex
+
+Lease Term
+
+The duration during which the tenant is entitled to occupy the premises.
+
+Components:
+
+Commencement Date
+
+Expiration Date
+
+Renewal Periods
+
+Rent
+
+Periodic payment made by the tenant to the landlord.
+
+Characteristics:
+
+Monthly
+
+Quarterly
+
+Annual
+
+Fixed or Variable
+
+Security Deposit
+
+Funds provided by the tenant as financial security.
+
+Purpose:
+
+Protect landlord from damages or non-payment.
+
+Lease Clause
+
+A specific contractual provision defining rights, obligations, restrictions, or financial terms.
+
+Common Lease Data Elements
+
+Lease Identification
+
+Examples:
+
+Lease Number
+
+Lease Name
+
+Lease Type
+
+Property Name
+
+Party Information
+
+Examples:
+
+Landlord Name
+
+Tenant Name
+
+Property Manager
+
+Property Information
+
+Examples:
+
+Property Address
+
+Building Name
+
+Unit Number
+
+Square Footage
+
+Occupied Area
+
+Lease Dates
+
+Examples:
+
+Execution Date
+
+Commencement Date
+
+Possession Date
+
+Expiration Date
+
+Renewal Dates
+
+Financial Information
+
+Examples:
+
+Base Rent
+
+Additional Rent
+
+CAM Charges
+
+Operating Expenses
+
+Property Taxes
+
+Insurance Costs
+
+Security Deposit
+
+Payment Information
+
+Examples:
+
+Payment Frequency
+
+Due Date
+
+Payment Method
+
+Escalation Schedule
+
+Lease Types
+
+Operating Lease
+
+Provides usage rights without transferring ownership.
+
+Examples:
+
+Office Rental
+
+Retail Space Rental
+
+Finance Lease
+
+Transfers significant economic benefits and risks associated with ownership.
+
+Examples:
+
+Equipment Leasing
+
+Vehicle Leasing
+
+Ground Lease
+
+Lease involving land use rights.
+
+Retail Lease
+
+Lease governing retail operations within commercial properties.
+
+Industrial Lease
+
+Lease involving warehouses, factories, or logistics facilities.
+
+Rent Escalation Concepts
+
+Rent may increase over time according to lease provisions.
+
+Common methods:
+
+Fixed Escalation
+
+Example:
+
+5% increase every year.
+
+Step Rent
+
+Predefined rent increases at specific intervals.
+
+CPI-Based Escalation
+
+Rent increases based on inflation indices.
+
+Market Rent Adjustment
+
+Rent adjusted according to prevailing market conditions.
+
+Renewal Concepts
+
+A lease may provide extension rights.
+
+Renewal Option
+
+Tenant may continue occupancy beyond the original term.
+
+Characteristics:
+
+Optional
+
+Time-bound
+
+Subject to notice requirements
+
+Automatic Renewal
+
+Lease renews unless terminated by one party.
+
+Termination Concepts
+
+Early Termination
+
+Lease ends before scheduled expiration.
+
+Conditions may include:
+
+Penalty Payments
+
+Notice Requirements
+
+Specific Events
+
+Natural Expiration
+
+Lease ends upon reaching the agreed expiration date.
+
+Maintenance Responsibilities
+
+Lease agreements define responsibility for maintaining premises.
+
+Responsibilities may include:
+
+Building Maintenance
+
+Structural Repairs
+
+Utilities
+
+Landscaping
+
+Common Area Maintenance
+
+Responsibilities vary by lease structure.
+
+Common Area Maintenance (CAM)
+
+Costs associated with maintaining shared property areas.
+
+Examples:
+
+Security
+
+Cleaning
+
+Lighting
+
+Landscaping
+
+Parking Areas
+
+These costs may be partially allocated to tenants.
+
+Insurance Requirements
+
+Lease agreements often require insurance coverage.
+
+Examples:
+
+Property Insurance
+
+Liability Insurance
+
+Business Interruption Insurance
+
+Purpose:
+
+Risk mitigation.
+
+Compliance Concepts
+
+Lease agreements may impose compliance obligations.
+
+Examples:
+
+Building Regulations
+
+Environmental Requirements
+
+Safety Standards
+
+Operating Restrictions
+
+Critical Dates
+
+Critical dates often monitored during lease administration.
+
+Examples:
+
+Rent Commencement Date
+
+Rent Review Date
+
+Renewal Notice Deadline
+
+Expiration Date
+
+Termination Notice Deadline
+
+Missing critical dates may create financial or legal risks.
+
+Lease Administration
+
+Lease administration is the ongoing management of lease obligations.
+
+Activities include:
+
+Rent Tracking
+
+Critical Date Monitoring
+
+Renewal Management
+
+Payment Verification
+
+Compliance Monitoring
+
+Financial Reporting
+
+Lease Abstraction Risks
+
+Missing Critical Clauses
+
+Important obligations not captured during abstraction.
+
+Incorrect Data Extraction
+
+Lease information extracted inaccurately.
+
+Date Interpretation Errors
+
+Incorrect understanding of lease timelines.
+
+Financial Misinterpretation
+
+Incorrect abstraction of rent or escalation provisions.
+
+Version Control Issues
+
+Using outdated lease documents.
+
+Lease Abstraction Controls
+
+Dual Review
+
+Abstracted information reviewed by a second reviewer.
+
+Source Verification
+
+Abstracted data validated against the lease document.
+
+Critical Clause Review
+
+High-risk clauses receive additional scrutiny.
+
+Audit Trail
+
+All changes and validations are recorded.
+
+Key Lease Abstraction Metrics
+
+Abstraction Accuracy
+
+Percentage of correctly extracted lease information.
+
+Review Completion Rate
+
+Percentage of abstracts reviewed and approved.
+
+Turnaround Time
+
+Time required to complete lease abstraction.
+
+Critical Clause Accuracy
+
+Accuracy of extracted high-risk clauses.
+
+Exception Rate
+
+Percentage of leases requiring clarification or escalation.
+
+Conceptual Relationship Model
+
+Property → Contains Premises
+
+Landlord → Leases Premises
+
+Tenant → Occupies Premises
+
+Lease Agreement → Defines Rights and Obligations
+
+Lease Agreement → Contains Clauses
+
+Clauses → Define Financial Terms
+
+Clauses → Define Operational Terms
+
+Lease Abstraction → Extracts Key Information
+
+Abstracted Data → Supports Lease Administration
+
+Lease Administration → Supports Compliance and Financial Management
+
+Domain Objective Summary
+
+Lease Abstraction is the structured process of converting lease agreements into standardized business information by identifying, extracting, validating, and organizing critical legal, financial, operational, and administrative lease data to support lease management, compliance, reporting, and decision-making while preserving the original lease as the legal source of truth.

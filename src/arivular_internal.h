@@ -30,9 +30,11 @@
 #include "include/arivuporool_coordinator.h"
 
 /* ── Capacity constants ──────────────────────────────────────────────────── */
-#define ARI_SESSION_ARENA_SIZE   (256 * 1024)   /* 256 KB per request         */
-#define ARI_PERSIST_ARENA_SIZE   (64  * 1024)   /* 64 KB for engine lifetime  */
-#define ARI_DEFAULT_MAX_CHARS    2048
+#define ARI_SESSION_ARENA_SIZE   (8 * 1024 * 1024) /* 8 MB per request: backs 64KB+
+                                                    * inputs, 256KB docs, and the
+                                                    * O(n^2) KANNIPPU attention bridge */
+#define ARI_PERSIST_ARENA_SIZE   (256 * 1024)   /* 256 KB for engine lifetime */
+#define ARI_DEFAULT_MAX_CHARS    8192
 #define ARI_DEFAULT_CTX_TOPK     5
 #define ARI_DEFAULT_CTX_MINSCORE 0.10f
 #define ARI_DEFAULT_CTX_TARGET   "ALL"
@@ -96,6 +98,8 @@ struct arivular_engine {
     int                      avp_ready;     /* 1 = ready; 0 = off/degraded      */
     char                     avp_graph_root[128]; /* logical name from ocfg (graphs.knowledge) */
     char                     sorporool_state_root[128]; /* SORPOROOL log dir, not under knowledge/ */
+    char                     vocab_prefix[64];   /* vocab namespace from ocfg (e.g. "general");
+                                                  * per-request lang suffix appended for routing */
 
     /* ── Runtime contract subsystem ─────────────────────────────────────── */
     ari_gen_registry_t     *gen_registry;    /* module generation counters     */
