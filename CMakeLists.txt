@@ -46,8 +46,8 @@ set(SORPOROOL_DIR    "${CMAKE_CURRENT_SOURCE_DIR}/../SORPOROOL"    CACHE PATH "S
 # ── Imported target: SORPAYIR ─────────────────────────────────────────────
 if(ARIVULAR_WITH_SORPAYIR)
     if(WIN32)
-        set(_SP_IMPLIB "${SORPAYIR_DIR}/build/libsorpayir_shared.dll.a")
-        set(_SP_DLL    "${SORPAYIR_DIR}/build/libsorpayir_shared.dll")
+        set(_SP_IMPLIB "${SORPAYIR_DIR}/build/libsorpayir.dll.a")
+        set(_SP_DLL    "${SORPAYIR_DIR}/build/sorpayir.dll")
     else()
         set(_SP_IMPLIB "${SORPAYIR_DIR}/build/libsorpayir.so")
         set(_SP_DLL    "${SORPAYIR_DIR}/build/libsorpayir.so")
@@ -119,7 +119,7 @@ endif()
 if(ARIVULAR_WITH_POROOL)
     if(WIN32)
         set(_PR_IMPLIB "${POROOL_DIR}/build/libporool.dll.a")
-        set(_PR_DLL    "${POROOL_DIR}/build/libporool.dll")
+        set(_PR_DLL    "${POROOL_DIR}/build/porool.dll")
     else()
         set(_PR_IMPLIB "${POROOL_DIR}/build/libporool.so")
         set(_PR_DLL    "${POROOL_DIR}/build/libporool.so")
@@ -196,7 +196,7 @@ if(ARIVULAR_WITH_AARIVAALAN)
         else()
             # MinGW: DLL and import library in build/ root
             set(_AV_IMPLIB "${AARIVAALAN_DIR}/build/libaarivaalan.dll.a")
-            set(_AV_DLL    "${AARIVAALAN_DIR}/build/libaarivaalan.dll")
+            set(_AV_DLL    "${AARIVAALAN_DIR}/build/aarivaalan.dll")
         endif()
     else()
         set(_AV_IMPLIB "${AARIVAALAN_DIR}/build/libaarivaalan.so")
@@ -430,14 +430,14 @@ endif()
 if(WIN32)
     set(SLM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../sLispManager" CACHE PATH "sLispManager repo root")
     set(_RUNTIME_FILES
-        "${SORPAYIR_DIR}/build/libsorpayir_shared.dll"
+        "${SORPAYIR_DIR}/build/sorpayir.dll"
         "${THARAVU_DIR}/build/tharavu.dll"
         "${SORKUVAI_DIR}/build/sorkuvai.dll"
-        "${POROOL_DIR}/build/libporool.dll"
+        "${POROOL_DIR}/build/porool.dll"
         "${KANNIPPU_DIR}/build/kannippu.dll"
         "${MADHIPOROOL_DIR}/build/madhiporool.dll"
         "${AARIVAALAN_DIR}/build/Release/aarivaalan.dll"
-        "${AARIVAALAN_DIR}/build/libaarivaalan.dll"
+        "${AARIVAALAN_DIR}/build/aarivaalan.dll"
         "${SORPOROOL_DIR}/build/sorporool.dll"
         "${SLM_DIR}/build/slispmanager.dll"
         "${CMAKE_CURRENT_SOURCE_DIR}/../ARIVUPOROOL/build/arivuporool.dll"
@@ -491,11 +491,12 @@ endif()
 if(NOT WIN32)
     target_link_libraries(ari_cli PRIVATE m)
 endif()
-set_target_properties(ari_cli PROPERTIES OUTPUT_NAME arivular)
+set_target_properties(ari_cli PROPERTIES OUTPUT_NAME arivular_CLI)
 
 # ── Demo executable (docs/sample/demo.c) ─────────────────────────────────
 if(ARIVULAR_BUILD_DEMO)
     add_executable(arivular_demo test/sample/demo.c)
+    set_target_properties(arivular_demo PROPERTIES OUTPUT_NAME arivular_demo_CLI)
     target_link_libraries(arivular_demo PRIVATE arivular)
     target_include_directories(arivular_demo PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/include"
@@ -520,6 +521,7 @@ if(ARIVULAR_BUILD_TESTS)
         endif()
 
         add_executable(${TEST_NAME} ${TEST_SRC})
+        set_target_properties(${TEST_NAME} PROPERTIES OUTPUT_NAME ${TEST_NAME}_CLI)
         target_link_libraries(${TEST_NAME} PRIVATE arivular)
         target_include_directories(${TEST_NAME} PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src/include"
