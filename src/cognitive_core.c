@@ -14,6 +14,7 @@
  * per-request allocation with zero heap fragmentation.
  */
 #include "arivular_internal.h"
+#include "tool_registry.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -1653,6 +1654,7 @@ ARI_API int ARI_CALL arivular_process_structured(
     const char           *rag_context,
     const char           *document_data,
     int                   document_data_len,
+    const char           *tools,
     char                 *output_buf,
     int                   output_cap,
     ari_response_meta_t  *meta)
@@ -2094,11 +2096,24 @@ ARI_API int ARI_CALL arivular_process_structured(
     }
 
     /* ── Step 7: Response Generation ─────────────────────────────────────── */
+    /* Option A: hand the generator the caller's tool catalog + argument sources
+     * so plan steps emit a real tool name and a best-effort (args …) node.
+     * Borrowed pointers — cleared immediately after generation (incl. error). */
+    ari_toolcat_t tool_reg;
+    ari_toolcat_parse(tools, &tool_reg);
+    ari_generator_set_tools(e->generator, tool_reg.count > 0 ? &tool_reg : NULL);
+    ari_generator_set_arg_sources(e->generator,
+                                  doc_sexp_buf[0] ? doc_sexp_buf : NULL, user_prompt);
+
     ari_sched_step_begin(e->scheduler, &trace, ARI_STEP_GENERATE);
     ari_gen_stats_t gen_stats;
     int gen_n = ari_generator_generate(e->generator, user_prompt,
                                         &plan_result, &reason, &ctx_result,
                                         output_buf, output_cap, &gen_stats);
+
+    ari_generator_set_tools(e->generator, NULL);
+    ari_generator_set_arg_sources(e->generator, NULL, NULL);
+
     if (gen_n < 0) {
         ari_sched_step_end(e->scheduler, &trace, ARI_STEP_GENERATE,
                            ARI_ERR_GENERATE, "failed");

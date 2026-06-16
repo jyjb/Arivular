@@ -27,6 +27,7 @@
 #include "planning_engine.h"
 #include "reasoning_engine.h"
 #include "context_coordinator.h"
+#include "tool_registry.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -93,6 +94,24 @@ ARI_API int ari_generator_set_greeting(ari_generator_t *g,
 ARI_API int ari_generator_set_fallback(ari_generator_t *g,
                                         const char      *lang_code,
                                         const char      *template_str);
+
+/* ── Option A: tool-aware generation ─────────────────────────────────────── */
+/*
+ * Provide the caller's tool catalog for this request so plan steps emit a real
+ * registered tool name (matched against name+description) and a best-effort
+ * (args …) node.  Pass NULL to clear (restores concept-keyword tool tagging).
+ */
+ARI_API void ari_generator_set_tools(ari_generator_t     *g,
+                                     const ari_toolcat_t *tools);
+
+/*
+ * Provide value sources for best-effort argument filling: the parsed
+ * document-entity S-expression (from ari_sp_parse_doc) and the raw user prompt.
+ * Either may be NULL.  Pass (NULL, NULL) to clear.
+ */
+ARI_API void ari_generator_set_arg_sources(ari_generator_t *g,
+                                           const char      *doc_sexp,
+                                           const char      *user_prompt);
 
 #ifdef __cplusplus
 }

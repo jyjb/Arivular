@@ -137,6 +137,11 @@ struct ari_generator {
     int                    template_count;
     ari_cognition_policy_t policy;
     int                    policy_set;
+    /* Option A: per-request tool catalog + argument value sources (borrowed
+     * pointers, valid only for the duration of one ari_generator_generate). */
+    const ari_toolcat_t *tools;
+    const char          *arg_doc_sexp;
+    const char          *arg_user_prompt;
 };
 
 ari_generator_t *ari_generator_create(void) {
@@ -158,6 +163,18 @@ void ari_generator_set_policy(ari_generator_t *g, const ari_cognition_policy_t *
     if (!g || !p) return;
     g->policy     = *p;
     g->policy_set = 1;
+}
+
+void ari_generator_set_tools(ari_generator_t *g, const ari_toolcat_t *tools) {
+    if (!g) return;
+    g->tools = (tools && tools->count > 0) ? tools : NULL;
+}
+
+void ari_generator_set_arg_sources(ari_generator_t *g,
+                                   const char *doc_sexp, const char *user_prompt) {
+    if (!g) return;
+    g->arg_doc_sexp    = (doc_sexp    && doc_sexp[0])    ? doc_sexp    : NULL;
+    g->arg_user_prompt = (user_prompt && user_prompt[0]) ? user_prompt : NULL;
 }
 
 /* ── Template lookup ─────────────────────────────────────────────────────── */
@@ -640,6 +657,170 @@ static const char *chunk_concept_to_tool(const char *concept) {
     return "arivular";
 }
 
+/* ── Best-effort argument value extraction (Option A) ─────────────────────── */
+/* These are deterministic, conservative heuristics — they fill an arg only when
+ * a value is clearly present in the document entities or the user prompt. Many
+ * params will legitimately remain unbound. */
+
+/* First http(s) URL token in `text`. */
+static int find_url(const char *text, char *out, int cap) {
+    const char *p = text ? strstr(text, "http") : NULL;
+    int n = 0;
+    if (!p) return 0;
+    while (p[n] && p[n] != ' ' && p[n] != '\t' && p[n] != '\n' && p[n] != '\r' &&
+           p[n] != '"' && p[n] != ')' && p[n] != '(' && p[n] != ',' && n < cap - 1) {
+        out[n] = p[n]; n++;
+    }
+    out[n] = '\0';
+    return n > 0;
+}
+
+/* First standalone HTTP verb in `text` (case-insensitive), emitted upper-case. */
+static int find_verb(const char *text, char *out, int cap) {
+    static const char *verbs[] =
+        { "GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", NULL };
+    if (!text) return 0;
+    for (int i = 0; verbs[i]; i++) {
+        int vl = (int)strlen(verbs[i]);
+        for (const char *p = text; *p; p++) {
+            int k = 0;
+            while (k < vl && p[k] &&
+                   toupper((unsigned char)p[k]) == verbs[i][k]) k++;
+            if (k == vl) {
+                char before = (p == text) ? ' ' : p[-1];
+                char after  = p[vl];
+                if (!isalpha((unsigned char)before) && !isalpha((unsigned char)after)) {
+                    snprintf(out, cap, "%s", verbs[i]);
+                    return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+/* `key: value` or `key = value` (quoted or bareword) in `text`, case-insensitive key. */
+static int find_kv(const char *text, const char *key, char *out, int cap) {
+    int kl = (int)strlen(key);
+    if (!text || kl == 0) return 0;
+    for (const char *p = text; *p; p++) {
+        int k = 0;
+        while (k < kl && p[k] &&
+               tolower((unsigned char)p[k]) == tolower((unsigned char)key[k])) k++;
+        if (k != kl) continue;
+        const char *q = p + kl;
+        while (*q == ' ' || *q == '\t') q++;
+        if (*q != ':' && *q != '=') continue;
+        q++;
+        while (*q == ' ' || *q == '\t') q++;
+        int n = 0;
+        if (*q == '"') {
+            q++;
+            while (*q && *q != '"' && n < cap - 1) out[n++] = *q++;
+        } else {
+            while (*q && *q != ' ' && *q != '\t' && *q != '\n' && *q != '\r' &&
+                   *q != ')' && n < cap - 1) out[n++] = *q++;
+        }
+        out[n] = '\0';
+        if (n > 0) return 1;
+    }
+    return 0;
+}
+
+/* Look up `(key "value")` or `(key value)` inside a parsed document S-expr. */
+static int doc_lookup(const char *doc, const char *key, char *out, int cap) {
+    int kl = (int)strlen(key);
+    if (!doc || kl == 0) return 0;
+    for (const char *p = strchr(doc, '('); p; p = strchr(p + 1, '(')) {
+        const char *q = p + 1;
+        while (*q == ' ') q++;
+        int k = 0;
+        while (k < kl && q[k] &&
+               tolower((unsigned char)q[k]) == tolower((unsigned char)key[k])) k++;
+        if (k != kl || (q[kl] != ' ' && q[kl] != '"')) continue;
+        const char *r = q + kl;
+        while (*r == ' ') r++;
+        int n = 0;
+        if (*r == '"') {
+            r++;
+            while (*r && *r != '"' && n < cap - 1) out[n++] = *r++;
+        } else {
+            while (*r && *r != ')' && *r != ' ' && n < cap - 1) out[n++] = *r++;
+        }
+        out[n] = '\0';
+        if (n > 0) return 1;
+    }
+    return 0;
+}
+
+/* Resolve one param's value from document entities, then prompt heuristics. */
+static int arg_value_for(const ari_toolcat_param_t *p,
+                         const char *doc, const char *prompt,
+                         char *out, int cap) {
+    out[0] = '\0';
+    if (!p) return 0;
+    if (doc && doc_lookup(doc, p->name, out, cap) && out[0]) return 1;
+    if (prompt && prompt[0]) {
+        char lname[ARI_TOOLCAT_PARAM_LEN];
+        int i = 0;
+        for (; p->name[i] && i < (int)sizeof(lname) - 1; i++)
+            lname[i] = (char)tolower((unsigned char)p->name[i]);
+        lname[i] = '\0';
+        if (strstr(lname, "url") || strstr(lname, "uri") || strstr(lname, "endpoint")) {
+            if (find_url(prompt, out, cap) && out[0]) return 1;
+        }
+        if (strcmp(lname, "method") == 0 || strstr(lname, "verb")) {
+            if (find_verb(prompt, out, cap) && out[0]) return 1;
+        }
+        if (find_kv(prompt, p->name, out, cap) && out[0]) return 1;
+    }
+    return 0;
+}
+
+/* Pick the tool name for a step (registry match → concept fallback) and build a
+ * best-effort " (arg (name …)(value …))…" list into args_out. */
+static void step_tool_and_args(ari_generator_t *g,
+                               const char *action_text, const char *concept,
+                               char *tool_out, int tool_cap,
+                               char *args_out, int args_cap) {
+    const char *tool = NULL;
+    args_out[0] = '\0';
+
+    if (g->tools) {
+        /* Function-calling style: the tool follows the user's goal first, then
+         * the retrieved step text as a fallback. (The goal carries the actionable
+         * intent — "GET … https://…" → api-tool — whereas a retrieved SOP chunk
+         * often does not.) */
+        if (g->arg_user_prompt)
+            tool = ari_toolcat_resolve(g->tools, g->arg_user_prompt);
+        if (!tool) {
+            char combined[320];
+            snprintf(combined, sizeof(combined), "%s %s",
+                     action_text ? action_text : "", concept ? concept : "");
+            tool = ari_toolcat_resolve(g->tools, combined);
+        }
+    }
+    if (!tool) tool = chunk_concept_to_tool(concept);
+    snprintf(tool_out, tool_cap, "%s", tool);
+
+    if (g->tools) {
+        const ari_toolcat_tool_t *td = ari_toolcat_find(g->tools, tool_out);
+        if (td) {
+            int pos = 0;
+            for (int pi = 0; pi < td->param_count; pi++) {
+                char val[256];
+                if (arg_value_for(&td->params[pi], g->arg_doc_sexp,
+                                  g->arg_user_prompt, val, sizeof(val)) && val[0]) {
+                    pos = safe_append(args_out, args_cap, pos, " (arg", 5);
+                    pos = sexp_str(args_out, args_cap, pos, "name", td->params[pi].name);
+                    pos = sexp_str(args_out, args_cap, pos, "value", val);
+                    pos = safe_append(args_out, args_cap, pos, ")", 1);
+                }
+            }
+        }
+    }
+}
+
 /* ── no-context error helper ─────────────────────────────────────────────── */
 static int emit_no_context(char *dst, int cap, const char *lang) {
     int pos = 0;
@@ -738,6 +919,7 @@ int ari_generator_generate(ari_generator_t              *g,
             char step_texts  [ARI_MAX_STEPS_CAP][256];
             char step_tools  [ARI_MAX_STEPS_CAP][64];
             char step_reasons[ARI_MAX_STEPS_CAP][128];
+            char step_args   [ARI_MAX_STEPS_CAP][512];
             int  step_count = 0;
 
             for (int fi = 0;
@@ -771,9 +953,12 @@ int ari_generator_generate(ari_generator_t              *g,
                                text + spans[si].offset, (size_t)slen);
                         step_texts[step_count][slen] = '\0';
 
-                        snprintf(step_tools[step_count],
-                                 sizeof(step_tools[step_count]), "%s",
-                                 chunk_concept_to_tool(ctx->chunks[ci].concept));
+                        step_tool_and_args(g, step_texts[step_count],
+                                           ctx->chunks[ci].concept,
+                                           step_tools[step_count],
+                                           (int)sizeof(step_tools[step_count]),
+                                           step_args[step_count],
+                                           (int)sizeof(step_args[step_count]));
 
                         snprintf(step_reasons[step_count],
                                  sizeof(step_reasons[step_count]),
@@ -808,9 +993,12 @@ int ari_generator_generate(ari_generator_t              *g,
                                 sizeof(step_texts[step_count]) - 1);
                         step_texts[step_count][sizeof(step_texts[step_count]) - 1] = '\0';
 
-                        snprintf(step_tools[step_count],
-                                 sizeof(step_tools[step_count]), "%s",
-                                 chunk_concept_to_tool(ctx->chunks[ci].concept));
+                        step_tool_and_args(g, step_texts[step_count],
+                                           ctx->chunks[ci].concept,
+                                           step_tools[step_count],
+                                           (int)sizeof(step_tools[step_count]),
+                                           step_args[step_count],
+                                           (int)sizeof(step_args[step_count]));
 
                         snprintf(step_reasons[step_count],
                                  sizeof(step_reasons[step_count]),
@@ -846,8 +1034,9 @@ int ari_generator_generate(ari_generator_t              *g,
                         int idx = step_count;
                         strncpy(step_texts[idx], chunk_content, 255);
                         step_texts[idx][255] = '\0';
-                        snprintf(step_tools[idx], sizeof(step_tools[idx]), "%s",
-                                 chunk_concept_to_tool(ctx->chunks[0].concept));
+                        step_tool_and_args(g, step_texts[idx], ctx->chunks[0].concept,
+                                           step_tools[idx], (int)sizeof(step_tools[idx]),
+                                           step_args[idx],  (int)sizeof(step_args[idx]));
                         snprintf(step_reasons[idx], sizeof(step_reasons[idx]),
                                  "best available context (score=%.2f)",
                                  ctx->chunks[0].score);
@@ -868,8 +1057,9 @@ int ari_generator_generate(ari_generator_t              *g,
                             255);
                     step_texts[0][255] = '\0';
                 }
-                strncpy(step_tools[0],   "arivular",
-                        sizeof(step_tools[0])   - 1);
+                step_tool_and_args(g, step_texts[0], NULL,
+                                   step_tools[0], (int)sizeof(step_tools[0]),
+                                   step_args[0],  (int)sizeof(step_args[0]));
                 strncpy(step_reasons[0],
                         ctx_ok ? "no usable context extracted"
                                : "no retrieval context available",
@@ -890,6 +1080,11 @@ int ari_generator_generate(ari_generator_t              *g,
                 pos = sexp_int  (output, cap, pos, "id",     si + 1);
                 pos = sexp_str  (output, cap, pos, "action", step_texts[si]);
                 pos = sexp_atom (output, cap, pos, "tool",   step_tools[si]);
+                if (step_args[si][0]) {
+                    pos = safe_append(output, cap, pos, " (args", 6);
+                    pos = safe_append(output, cap, pos, step_args[si], -1);
+                    pos = safe_append(output, cap, pos, ")", 1);
+                }
                 pos = sexp_str  (output, cap, pos, "reason", step_reasons[si]);
                 pos = safe_append(output, cap, pos, ")", 1);
             }

@@ -302,6 +302,7 @@ set(ARI_SOURCES
     src/reasoning_engine.c
     src/planning_engine.c
     src/response_generator.c
+    src/tool_registry.c
     src/memory_manager.c
     src/scheduler.c
     src/logger.c
@@ -442,6 +443,23 @@ if(WIN32)
         "${SLM_DIR}/build/slispmanager.dll"
         "${CMAKE_CURRENT_SOURCE_DIR}/../ARIVUPOROOL/build/arivuporool.dll"
     )
+    # zlib1.dll — porool.dll imports it, but it ships with the MinGW/UCRT
+    # toolchain, not the Porool build.  Locate it next to the C compiler (or in
+    # Porool's build dir if vendored there) so a clean build is self-contained.
+    get_filename_component(_TOOLCHAIN_BIN "${CMAKE_C_COMPILER}" DIRECTORY)
+    find_file(ZLIB1_DLL
+        NAMES zlib1.dll
+        PATHS "${POROOL_DIR}/build" "${_TOOLCHAIN_BIN}"
+        NO_DEFAULT_PATH
+    )
+    if(ZLIB1_DLL)
+        list(APPEND _RUNTIME_FILES "${ZLIB1_DLL}")
+        message(STATUS "zlib1.dll found: ${ZLIB1_DLL}")
+    else()
+        message(WARNING "zlib1.dll not found near toolchain — porool.dll will "
+                        "fail to load at runtime. Set ZLIB1_DLL manually.")
+    endif()
+
     foreach(_FILE ${_RUNTIME_FILES})
         if(EXISTS "${_FILE}")
             add_custom_command(TARGET arivular POST_BUILD
@@ -452,6 +470,13 @@ if(WIN32)
     endforeach()
 
     # tharavu.dll is already in _RUNTIME_FILES above — no alias copy needed.
+    #
+    # NOTE: sorporool.dll must import "porool.dll" (the canonical DLL name), NOT
+    # "libporool.dll".  A stale sorporool.dll linked against an older Porool
+    # import lib would import "libporool.dll" and force a duplicate Porool module
+    # to load (split-brain global state).  The fix is to rebuild SORPOROOL against
+    # the current Porool import lib (which records porool.dll) — do not add a
+    # libporool.dll alias here.
 endif()
 
 # ── Deploy knowledge directory alongside built targets ────────────────────

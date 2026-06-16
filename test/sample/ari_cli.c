@@ -979,6 +979,7 @@ int main(int argc, char **argv) {
         int rc = arivular_process_structured(engine,
             sys_str, usr_str, plan_str, prev_str, pctx_str,
             rctx_str, doc_str, doc_str ? (int)strlen(doc_str) : 0,
+            NULL, /* tools — ari_cli supplies no tool catalog */
             out_buf, (int)sizeof(out_buf), &meta);
 
         slm_free(inp);

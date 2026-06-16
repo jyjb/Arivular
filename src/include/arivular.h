@@ -296,9 +296,19 @@ ARI_API int ARI_CALL arivular_process_structured(
     const char           *rag_context,      /* NULL = use internal POROOL        */
     const char           *document_data,    /* NULL = no document                */
     int                   document_data_len,/* 0 = use strlen                    */
+    const char           *tools,            /* NULL = no tool catalog (see below)*/
     char                 *output_buf,
     int                   output_cap,
     ari_response_meta_t  *meta_out);        /* NULL = no meta                    */
+
+/*
+ * tools: optional (tools (tool (name ..)(description ..)(params (param ..)..)) ..)
+ * S-expression — the generic tool catalog the planner should use, analogous to
+ * the `tools` array an LLM receives for function-calling. When supplied, plan
+ * steps emit a real tool name (matched against the catalog) plus a best-effort
+ * (args (arg (name)(value)) ..) node. NULL → legacy concept-keyword tagging.
+ * ARIVULAR stays product-independent: it never assumes any framework's tools.
+ */
 
 /* ── Diagnostics ─────────────────────────────────────────────────────────── */
 ARI_API const char *ARI_CALL arivular_version     (void);
