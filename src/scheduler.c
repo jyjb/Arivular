@@ -1,6 +1,14 @@
 /*
  * scheduler.c — Pipeline timing with platform-abstracted monotonic clock.
  */
+/* POSIX.1b realtime (clock_gettime / CLOCK_MONOTONIC) is hidden under strict
+ * -std=c17 unless a feature-test macro is requested.  Use 199309L (not
+ * _GNU_SOURCE) so this also works on musl/Alpine.  Guarded so it is inert on
+ * Windows, which uses the QueryPerformanceCounter branch below. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#  define _POSIX_C_SOURCE 199309L
+#endif
+
 #include "include/scheduler.h"
 #include "include/logger.h"
 

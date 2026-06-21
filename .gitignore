@@ -2,7 +2,7 @@
 build/
 archives/
 .claude/
-
+arivular_log/
 # Legacy build directories (Makefile fallback names)
 build_*/
 obj/
@@ -23,7 +23,10 @@ lib/
 *.exe
 arivular_demo
 ari_cli
+# Bare-name test executables (Linux); never their sources/fixtures
 test_*
+!test_*.c
+!test_*.h
 
 # ── CMake generated metadata ──────────────────────────────────────────────
 CMakeCache.txt

@@ -10,13 +10,13 @@
  */
 #include "arivular_internal.h"
 #include "include/logger.h"
-#include "tharavu_dll.h"
 
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 
 #ifdef ARIVULAR_WITH_ARIVUPOROOL
+#  include "tharavu_dll.h"   /* tde_* reverse-lookup, only used when linked */
 #  include "arivuporool.h"
 #  define AVP_AVAILABLE 1
 #else

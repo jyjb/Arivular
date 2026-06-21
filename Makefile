@@ -27,7 +27,7 @@ INSTALL ?= install
 SRCDIR   := src
 INCDIR   := src/include
 TESTDIR  := test
-EXDIR    := docs/sample
+EXDIR    := test/sample
 BUILDDIR := build
 
 SORPAYIR_DIR ?= ../SORPAYIR
@@ -103,11 +103,17 @@ LIB_SRCS := \
     $(SRCDIR)/reasoning_engine.c \
     $(SRCDIR)/planning_engine.c \
     $(SRCDIR)/response_generator.c \
+    $(SRCDIR)/tool_registry.c \
     $(SRCDIR)/memory_manager.c \
     $(SRCDIR)/scheduler.c \
     $(SRCDIR)/logger.c \
     $(SRCDIR)/ari_contract.c \
-    $(SRCDIR)/ari_crc32.c
+    $(SRCDIR)/ari_crc32.c \
+    $(SRCDIR)/tool_coordinator.c \
+    $(SRCDIR)/madhiporool_coordinator.c \
+    $(SRCDIR)/aarivaalan_coordinator.c \
+    $(SRCDIR)/sorporool_coordinator.c \
+    $(SRCDIR)/arivuporool_coordinator.c
 
 LIB_OBJS := $(patsubst $(SRCDIR)/%.c,$(BUILDDIR)/obj/%.o,$(LIB_SRCS))
 
@@ -154,8 +160,7 @@ $(BUILDDIR)/%$(EXE): $(TESTDIR)/%.c $(LIB_SHARED) | $(BUILDDIR)
 
 ifeq ($(OS),Windows_NT)
 test: $(TEST_BINS)
-	@echo === Running Arivular test suite ===
-	@powershell -NoProfile -Command "$$ec = 0; foreach ($$t in '$(TEST_BINS)' -split '\s+') { if (!$$t) { continue }; Write-Host ('--- ' + $$t + ' ---'); & $$t; if ($$LASTEXITCODE -eq 0) { Write-Host ('  PASS ' + $$t) } else { Write-Host ('  FAIL ' + $$t + ' (exit ' + $$LASTEXITCODE + ')'); $$ec = 1 } }; if ($$ec -eq 0) { Write-Host '=== All tests passed ===' } else { Write-Host '=== FAILURES detected ===' }; exit $$ec"
+	@powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run_tests.ps1 $(TEST_BINS)
 else
 test: $(TEST_BINS)
 	@echo "=== Running Arivular test suite ==="

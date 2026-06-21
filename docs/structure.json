@@ -1,0 +1,158 @@
+{
+  "spec": "ecosystem-repo-structure",
+  "version": "1.0.0",
+  "updated": "2026-06-20",
+  "description": "One uniform repository structure across all languages. Four lifecycle buckets are identical everywhere; per-language profiles map each toolchain's mandated directories onto those buckets instead of fighting them. Machine-readable twin of docs/STRUCTURE.md.",
+
+  "buckets": {
+    "develop": {
+      "dir": "src",
+      "git": "tracked",
+      "purpose": "Source only. No build output ever lands here."
+    },
+    "build_test": {
+      "dir": "build_test",
+      "git": "mixed",
+      "committed": ["tests", "data", "sample"],
+      "ignored": ["out"],
+      "purpose": "ONE folder to build + test. Test code and the data tests run against are committed; all generated artifacts go in build_test/out/ (the only ignored part)."
+    },
+    "release": {
+      "dir": "release/{version}",
+      "git": "ignored",
+      "purpose": "Published artifacts — the cross-repo interface. Produced by the language's publish step, never committed."
+    },
+    "docs": {
+      "dir": "docs",
+      "git": "tracked",
+      "purpose": "All documentation, including STRUCTURE.md and this file."
+    }
+  },
+
+  "root_files": ["README.md", "LICENSE", "VERSION", "codegraph.sxp", "{repo}.sexp"],
+
+  "rules": {
+    "version_source": "VERSION",
+    "release_interface": "release/{version}/",
+    "cross_repo_link": "../{dep}/release/{version}/",
+    "publish_before_consume": true,
+    "tests_committed": true,
+    "test_data_with_tests": true,
+    "release_gitignored": true,
+    "philosophy": "Conform at the interfaces (src/, committed tests+data, release/{version}/, docs/). Never fight a toolchain's mandated layout; redirect or map it."
+  },
+
+  "universal_gitignore": [
+    "build_test/out/",
+    "release/",
+    "*.log",
+    "*.lock",
+    "*_log/",
+    ".vscode/",
+    ".idea/"
+  ],
+
+  "languages": {
+    "c_cpp": {
+      "detect": ["CMakeLists.txt", "Makefile", "*.c", "*.cpp", "*.h", "*.hpp"],
+      "source_dir": "src",
+      "public_headers": "src/include",
+      "tests_dir": "build_test",
+      "test_glob": "build_test/test_*.c",
+      "test_data_dir": "build_test/data",
+      "build_output_dir": "build_test/out",
+      "test_command": "make test  (or: cmake --build build_test/out && ctest)",
+      "release_command": "make release",
+      "release_layout": ["bin", "lib", "include", "data?"],
+      "gitignore": ["build_test/out/", "*.o", "*.a", "*.so", "*.so.*", "*.dll", "*.dylib", "*.lib", "*.exp", "*.pdb", "CMakeCache.txt", "CMakeFiles/"],
+      "deviations": []
+    },
+
+    "csharp": {
+      "detect": ["*.csproj", "*.sln"],
+      "source_dir": "src",
+      "tests_dir": "build_test/{repo}.Tests",
+      "test_data_dir": "build_test/{repo}.Tests/TestData",
+      "build_output_dir": "bin, obj  (SDK-managed)",
+      "test_command": "dotnet test",
+      "release_command": "dotnet publish -c Release -o release/{version}",
+      "release_layout": ["the publish output (app/dll + deps)"],
+      "gitignore": ["[Bb]in/", "[Oo]bj/", "*.user"],
+      "deviations": [
+        "bin/ and obj/ stay at the SDK's default locations (gitignored) rather than under build_test/out/. Optional Directory.Build.props can redirect them, but only if you want the names to match exactly.",
+        "A .NET consumer of a native dependency references that dep's release/{version}/bin/*.dll, never its build_test/out/."
+      ]
+    },
+
+    "fsharp": {
+      "detect": ["*.fsproj", "*.sln"],
+      "inherits": "csharp",
+      "source_dir": "src",
+      "tests_dir": "build_test/{repo}.Tests",
+      "release_command": "dotnet publish -c Release -o release/{version}",
+      "gitignore": ["[Bb]in/", "[Oo]bj/", "*.user"],
+      "deviations": ["Same as csharp."]
+    },
+
+    "python": {
+      "detect": ["pyproject.toml", "setup.py", "setup.cfg"],
+      "source_dir": "src/{package}",
+      "layout": "src-layout (PEP 660 / setuptools src layout)",
+      "tests_dir": "build_test/tests",
+      "test_data_dir": "build_test/data",
+      "build_output_dir": "build_test/out",
+      "test_command": "pytest build_test/tests",
+      "release_command": "python -m build -o release/{version}",
+      "release_layout": ["wheel (.whl)", "sdist (.tar.gz)"],
+      "configure": {
+        "pyproject.toml": {
+          "[tool.pytest.ini_options].testpaths": ["build_test/tests"]
+        }
+      },
+      "gitignore": ["build_test/out/", "__pycache__/", "*.pyc", ".venv/", "venv/", ".pytest_cache/", ".mypy_cache/", "*.egg-info/", "build/", "dist/"],
+      "deviations": ["Virtualenv (.venv/) is gitignored and may sit at repo root; it is environment, not source."]
+    },
+
+    "rust": {
+      "detect": ["Cargo.toml"],
+      "source_dir": "src",
+      "tests_dir": "tests",
+      "test_data_dir": "build_test/data",
+      "build_output_dir": "build_test/out",
+      "test_command": "cargo test",
+      "release_command": "cargo build --release  then stage target artifact -> release/{version}/",
+      "release_layout": ["bin", "lib"],
+      "configure": {
+        ".cargo/config.toml": {
+          "[build].target-dir": "build_test/out"
+        }
+      },
+      "gitignore": ["build_test/out/", "target/", "Cargo.lock (libraries only)"],
+      "deviations": [
+        "Cargo fixes integration tests at crate-root tests/ — this is the one place tests stay outside build_test/. Unit tests remain inline in src/.",
+        "target/ is redirected to build_test/out/ via .cargo/config.toml; without that, target/ is the gitignored build output."
+      ]
+    },
+
+    "web": {
+      "detect": ["package.json", "index.html"],
+      "source_dir": "src",
+      "tests_dir": "build_test/tests",
+      "test_data_dir": "build_test/data",
+      "build_output_dir": "build_test/out",
+      "test_command": "npm test   (vitest/jest, configured to build_test/tests)",
+      "release_command": "npm run build   (bundler outDir = release/{version})",
+      "release_layout": ["the production bundle (html/js/css assets)"],
+      "configure": {
+        "vite.config / webpack.config": {
+          "build.outDir": "release/{version}",
+          "test.dir": "build_test/tests"
+        }
+      },
+      "gitignore": ["build_test/out/", "node_modules/", "dist/", "build/", ".cache/", "coverage/"],
+      "deviations": ["node_modules/ is gitignored dependency cache, not source; stays at repo root per the toolchain."]
+    }
+  },
+
+  "build_order_note": "release/ is gitignored, so dependencies must be published before consumers build. Publish leaves first (e.g. Tharavu) up to coordinators (ARIVULAR) and finally the .NET orchestration (Thiraviyan). See STRUCTURE.md section 6."
+}
