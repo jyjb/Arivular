@@ -4,7 +4,6 @@ archives/
 .claude/
 arivular_log/
 # Legacy build directories (Makefile fallback names)
-build_*/
 obj/
 lib/
 

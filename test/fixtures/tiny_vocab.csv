@@ -1,7 +1,0 @@
-word,lang,subject,flags,synonyms,definition
-hello,en,general,intent_greeting,hi hey greetings,salutation or greeting
-summarize,en,general,intent_command,summarise digest,produce a short summary
-report,en,general,intent_object,document statement,a structured document
-revenue,en,finance,intent_object,income earnings,money taken in by a business
-quarter,en,finance,intent_object,q1 q2 q3 q4,a three-month accounting period
-list,en,general,intent_command,enumerate show,produce an enumeration
